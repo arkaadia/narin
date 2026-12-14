@@ -172,17 +172,18 @@ export class Narin3dEngine {
     this.scene.environmentIntensity = 0.72;
 
     this.camera = new THREE.PerspectiveCamera(34, width / height, 0.08, 40);
-    this.camera.position.set(0.32, 1.18, 2.35);
+    const initDist = 3.42;
+    this.camera.position.set(0.46, 0.96, initDist);
 
     this.controls = new OrbitControls(this.camera, this.renderer.domElement);
-    this.controls.target.set(0, 1.02, 0);
+    this.controls.target.set(0, 0.86, 0);
     this.controls.enableDamping = true;
     this.controls.dampingFactor = 0.075;
     this.controls.enablePan = false;
-    this.controls.minDistance = 0.95;
-    this.controls.maxDistance = 4.2;
-    this.controls.minPolarAngle = 0.25;
-    this.controls.maxPolarAngle = Math.PI * 0.56;
+    this.controls.minDistance = 0.72;
+    this.controls.maxDistance = 5.6;
+    this.controls.minPolarAngle = 0.2;
+    this.controls.maxPolarAngle = Math.PI * 0.54;
     this.controls.addEventListener('start', () => {
       this.camGoalPos = null;
       this.camGoalTarget = null;
@@ -259,6 +260,14 @@ export class Narin3dEngine {
     this.resizeObserver = new ResizeObserver(() => this.handleResize());
     this.resizeObserver.observe(this.container);
     this.handleResize();
+    this.setCameraPreset('reset');
+    if (this.camGoalPos && this.camGoalTarget) {
+      this.camera.position.copy(this.camGoalPos);
+      this.controls.target.copy(this.camGoalTarget);
+      this.camGoalPos = null;
+      this.camGoalTarget = null;
+      this.controls.update();
+    }
 
     if (!this.isSoftwareGl) {
       this.startLoop();
@@ -493,29 +502,32 @@ export class Narin3dEngine {
     this.requestRender();
   }
 
+  private getFullBodyDistance(): number {
+    const halfFovRad = THREE.MathUtils.degToRad(this.camera.fov * 0.5);
+    const aspect = Math.max(0.55, this.camera.aspect || 1);
+    const minDistForHeight = 1.06 / Math.tan(halfFovRad); // ~3.46m for y ∈ [0, 1.72] + padding
+    const minDistForWidth = 0.62 / (Math.tan(halfFovRad) * aspect);
+    return Math.max(3.42, minDistForHeight, minDistForWidth);
+  }
+
   public setCameraPreset(preset: CameraPreset): void {
-    const goalTarget = new THREE.Vector3(0, 1.04, 0);
-    const goalPos = new THREE.Vector3(0.32, 1.18, 2.35);
+    const d = this.getFullBodyDistance();
+    const goalTarget = new THREE.Vector3(0, 0.86, 0);
+    const goalPos = new THREE.Vector3(d * 0.14, 0.94, d * 0.99);
 
     if (preset === 'front') {
-      goalPos.set(0, 1.12, 2.3);
-      goalTarget.set(0, 1.04, 0);
+      goalPos.set(0, 0.92, d);
     } else if (preset === 'back') {
-      goalPos.set(0, 1.12, -2.3);
-      goalTarget.set(0, 1.04, 0);
+      goalPos.set(0, 0.92, -d);
     } else if (preset === 'left') {
-      goalPos.set(-2.25, 1.12, 0.15);
-      goalTarget.set(0, 1.04, 0);
+      goalPos.set(-d, 0.92, 0.18);
     } else if (preset === 'right') {
-      goalPos.set(2.25, 1.12, 0.15);
-      goalTarget.set(0, 1.04, 0);
+      goalPos.set(d, 0.92, 0.18);
     } else if (preset === 'three_quarter') {
-      goalPos.set(1.35, 1.24, 1.92);
-      goalTarget.set(0, 1.05, 0);
+      goalPos.set(d * 0.57, 1.04, d * 0.82);
     } else {
       // reset
-      goalPos.set(0.32, 1.18, 2.35);
-      goalTarget.set(0, 1.02, 0);
+      goalPos.set(d * 0.14, 0.94, d * 0.99);
     }
 
     if (this.isSoftwareGl) {

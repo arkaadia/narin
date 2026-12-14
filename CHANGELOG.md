@@ -20,6 +20,10 @@ All notable releases, security improvements, database migrations, and operationa
 ### Removed
 - Removed `server/services/tryon.ts`, `POST /api/tryon/mannequin`, and `@google/genai` usage from the virtual fitting pipeline.
 
+### Fixed
+- **Watertight Bifurcated Mannequin Lower Body & Garment Refit (`scripts/generate-3d-assets.ts`)**: Reconstructed `MannequinBody` as a closed, watertight 2-manifold mesh (`8,888` vertices, `17,772` triangles, `0` boundary/non-manifold edges) connecting waist, iliac crest, bilobed glutes, inguinal/gluteal folds, perineal saddle, symmetric thighs, calves, ankles, and feet resting flush on `AtelierPlinth`, with 16-pass Taubin pelvic smoothing synced across `Slim`, `Curvy`, and `PlusSize` morphs. Refit `architectural-bodysuit-noir.glb`, `silk-sleepwear-set.glb` bifurcated shorts, and `lace-bralette-madeline.glb` straps onto the smoothed surface with `0` penetrating vertices across all submeshes and morphs.
+- **Full-Body 3D Camera Framing & Built-In Hash Sync (`Narin3dEngine.ts`, `virtualFittingService.ts`)**: Adjusted full-body camera target (`y=0.86m`), aspect-adaptive distance (`>= 3.42m`), and all 6 presets (`front`, `back`, `left`, `right`, `three_quarter`, `reset`) so feet, legs, pelvis, torso, and head render cleanly without lower-frame clipping; synced `builtin/*` GLB checksums automatically on load.
+
 ### Database Migrations
 - `0003_silent_mentallo.sql`: Creates `virtual_fitting_assets`, `virtual_avatars`, `virtual_garments`, `garment_materials`, `garment_variants`, `garment_sizes`, and `virtual_fitting_settings` tables (38 PostgreSQL tables total).
 

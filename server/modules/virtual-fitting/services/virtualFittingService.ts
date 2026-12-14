@@ -496,6 +496,9 @@ export function buildInitialVirtualFittingSeed(): VirtualFittingDatasetSlice {
   };
 }
 
+let builtinAssetsSynced = false;
+let pgBuiltinAssetsSynced = false;
+
 export function ensureVirtualFittingInMemoryStore(db: DatabaseSchema): VirtualFittingDatasetSlice {
   const needsInit =
     !Array.isArray(db.virtualAvatars) ||
@@ -504,13 +507,30 @@ export function ensureVirtualFittingInMemoryStore(db: DatabaseSchema): VirtualFi
     db.virtualFittingAssets.length === 0 ||
     !db.virtualFittingSettings;
 
-  if (needsInit) {
+  if (needsInit || !builtinAssetsSynced) {
     const seed = buildInitialVirtualFittingSeed();
+    builtinAssetsSynced = true;
+
     if (!Array.isArray(db.virtualAvatars) || db.virtualAvatars.length === 0) {
       db.virtualAvatars = seed.virtualAvatars;
     }
     if (!Array.isArray(db.virtualFittingAssets) || db.virtualFittingAssets.length === 0) {
       db.virtualFittingAssets = seed.virtualFittingAssets;
+    } else {
+      const seedAssetById = new Map(seed.virtualFittingAssets.map((a) => [a.id, a]));
+      for (const existing of db.virtualFittingAssets) {
+        if (existing.storageKey.startsWith('builtin/')) {
+          const fresh = seedAssetById.get(existing.id);
+          if (fresh && fresh.sha256 !== existing.sha256) {
+            existing.fileSizeBytes = fresh.fileSizeBytes;
+            existing.sha256 = fresh.sha256;
+            existing.glbVersion = fresh.glbVersion;
+            existing.meshCount = fresh.meshCount;
+            existing.triangleCount = fresh.triangleCount;
+            existing.morphTargets = fresh.morphTargets;
+          }
+        }
+      }
     }
     if (!Array.isArray(db.virtualGarments)) {
       db.virtualGarments = seed.virtualGarments;
@@ -661,6 +681,36 @@ async function readPostgresVirtualFittingSlice(): Promise<VirtualFittingDatasetS
         .onConflictDoNothing();
     });
     return seed;
+  }
+
+  if (!pgBuiltinAssetsSynced) {
+    pgBuiltinAssetsSynced = true;
+    const seed = buildInitialVirtualFittingSeed();
+    const seedById = new Map(seed.virtualFittingAssets.map((a) => [a.id, a]));
+    for (const existing of rawAssets) {
+      if (existing.storageKey.startsWith('builtin/')) {
+        const fresh = seedById.get(existing.id);
+        if (fresh && fresh.sha256 !== existing.sha256) {
+          await db
+            .update(schema.virtualFittingAssets)
+            .set({
+              fileSizeBytes: fresh.fileSizeBytes,
+              sha256: fresh.sha256,
+              glbVersion: fresh.glbVersion,
+              meshCount: fresh.meshCount,
+              triangleCount: fresh.triangleCount,
+              morphTargets: fresh.morphTargets,
+            })
+            .where(eq(schema.virtualFittingAssets.id, existing.id));
+          existing.fileSizeBytes = fresh.fileSizeBytes;
+          existing.sha256 = fresh.sha256;
+          existing.glbVersion = fresh.glbVersion;
+          existing.meshCount = fresh.meshCount;
+          existing.triangleCount = fresh.triangleCount;
+          existing.morphTargets = fresh.morphTargets;
+        }
+      }
+    }
   }
 
   return {

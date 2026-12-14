@@ -819,6 +819,74 @@ async function main() {
       assert.ok(gInfo.meshCount >= 2);
       assert.ok(gInfo.morphTargets.includes('Curvy'));
 
+      // Verify MannequinBody is a closed watertight 2-manifold and fitted garments have zero body penetration
+      const parseBodyAndGarments = (buf: Buffer) => {
+        const jsonLen = buf.readUInt32LE(12);
+        const gltf = JSON.parse(buf.subarray(20, 20 + jsonLen).toString('utf8')) as {
+          meshes: Array<{ name: string; primitives: Array<{ attributes: { POSITION: number; NORMAL: number }; indices: number }> }>;
+          accessors: Array<{ bufferView: number; byteOffset?: number; componentType: number; count: number; type: string }>;
+          bufferViews: Array<{ buffer: number; byteOffset?: number }>;
+        };
+        const binLen = buf.readUInt32LE(20 + jsonLen);
+        const bin = buf.subarray(28 + jsonLen, 28 + jsonLen + binLen);
+        const readAcc = (idx: number) => {
+          const acc = gltf.accessors[idx];
+          const bv = gltf.bufferViews[acc.bufferView];
+          const off = (bv.byteOffset || 0) + (acc.byteOffset || 0);
+          const comp = acc.type === 'VEC3' ? 3 : 1;
+          if (acc.componentType === 5126) return new Float32Array(bin.buffer, bin.byteOffset + off, acc.count * comp);
+          return new Uint32Array(bin.buffer, bin.byteOffset + off, acc.count * comp);
+        };
+        return gltf.meshes.map((m) => ({
+          name: m.name,
+          positions: readAcc(m.primitives[0].attributes.POSITION) as Float32Array,
+          normals: readAcc(m.primitives[0].attributes.NORMAL) as Float32Array,
+          indices: readAcc(m.primitives[0].indices) as Uint32Array,
+        }));
+      };
+
+      const manMeshes = parseBodyAndGarments(fs.readFileSync(mannequinPath));
+      const bodyMesh = manMeshes.find((m) => m.name === 'MannequinBody');
+      assert.ok(bodyMesh);
+      const halfEdges = new Map<string, number>();
+      for (let i = 0; i < bodyMesh.indices.length; i += 3) {
+        const tri = [bodyMesh.indices[i], bodyMesh.indices[i + 1], bodyMesh.indices[i + 2]];
+        for (let k = 0; k < 3; k++) {
+          const key = `${tri[k]}:${tri[(k + 1) % 3]}`;
+          halfEdges.set(key, (halfEdges.get(key) || 0) + 1);
+        }
+      }
+      let boundaryOrNonManifold = 0;
+      for (const [key, count] of halfEdges.entries()) {
+        const [a, b] = key.split(':');
+        if (count !== 1 || halfEdges.get(`${b}:${a}`) !== 1) boundaryOrNonManifold++;
+      }
+      assert.equal(boundaryOrNonManifold, 0, 'MannequinBody must remain a watertight 2-manifold');
+
+      const bodysuitPath = path.resolve(process.cwd(), 'storage/3d/garments/architectural-bodysuit-noir.glb');
+      assert.equal(fs.existsSync(bodysuitPath), true);
+      for (const garmentFile of [bodysuitPath, silkPath]) {
+        const gMeshes = parseBodyAndGarments(fs.readFileSync(garmentFile));
+        for (const gm of gMeshes) {
+          for (let i = 0; i < gm.positions.length; i += 3) {
+            const gx = gm.positions[i], gy = gm.positions[i + 1], gz = gm.positions[i + 2];
+            let bestDist = Infinity;
+            let signed = 0;
+            for (let j = 0; j < bodyMesh.positions.length; j += 3) {
+              const dx = gx - bodyMesh.positions[j];
+              const dy = gy - bodyMesh.positions[j + 1];
+              const dz = gz - bodyMesh.positions[j + 2];
+              const d = dx * dx + dy * dy + dz * dz;
+              if (d < bestDist) {
+                bestDist = d;
+                signed = dx * bodyMesh.normals[j] + dy * bodyMesh.normals[j + 1] + dz * bodyMesh.normals[j + 2];
+              }
+            }
+            assert.ok(signed >= -0.0001, `${path.basename(garmentFile)}/${gm.name} penetrated body (${signed})`);
+          }
+        }
+      }
+
       const assetResp = await fetch(`${baseUrl}/api/3d/assets/asset-mannequin-female-v1/file`);
       assert.equal(assetResp.status, 200);
       assert.equal(assetResp.headers.get('content-type'), 'model/gltf-binary');
