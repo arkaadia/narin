@@ -1,0 +1,6 @@
+{
+  "name": "نارین | خانه مد و لباس زیر زنانه",
+  "description": "فروشگاه اینترنتی تخصصی لباس زیر زنانه، ست‌های توری، لباس خواب ابریشمی و پوشاک خانگی نارین با بسته‌بندی محرمانه و ارسال به سراسر ایران",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

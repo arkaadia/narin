@@ -1,0 +1,22 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: narin-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${PGUSER:-narin_app}
+      POSTGRES_PASSWORD: ${PGPASSWORD:-narin_dev_password}
+      POSTGRES_DB: ${PGDATABASE:-narin_db}
+    ports:
+      - "${PGPORT:-5432}:5432"
+    volumes:
+      - narin_pg_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${PGUSER:-narin_app} -d ${PGDATABASE:-narin_db}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+volumes:
+  narin_pg_data:
+    driver: local
