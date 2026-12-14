@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { Suspense, lazy, useEffect, useMemo, useState } from 'react';
 import { Box, Check, Eye, Ruler, ShieldCheck, Shirt } from 'lucide-react';
 import type { Product, ProductVariant } from '../../../types/ecommerce.ts';
 import type {
@@ -7,7 +7,10 @@ import type {
   Product3dViewBundle,
 } from '../types/index.ts';
 import { virtualFittingApi } from '../services/virtualFittingApi.ts';
-import { Mannequin3DCanvas } from './Mannequin3DCanvas.tsx';
+
+const Mannequin3DCanvas = lazy(() =>
+  import('./Mannequin3DCanvas.tsx').then((m) => ({ default: m.Mannequin3DCanvas })),
+);
 
 const BODY_TYPES: Array<{ id: MannequinBodyType; label: string; hint: string }> = [
   { id: 'slim', label: 'اسلیم (ظریف)', hint: 'S · ۷۰–۷۵' },
@@ -283,21 +286,30 @@ export function Product3DViewerSection({
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
           {/* 3D Canvas */}
           <div className="lg:col-span-8">
-            <Mannequin3DCanvas
-              mannequinUrl={garment.avatarUrl}
-              garmentUrl={garment.glbUrl}
-              bodyType={bodyType}
-              transform={effectiveTransform}
-              appearance={effectiveAppearance}
-              backgroundHex={bundle.settings.backgroundHex}
-              lightingPreset={bundle.settings.studioLightingPreset}
-              badgeTitle={product.titleFa}
-              badgeSubtitle={`${garment.fabricType || primaryMaterial?.nameFa || ''} · ${
-                BODY_TYPES.find((b) => b.id === bodyType)?.label || ''
-              }`}
-              fallbackImageUrl={product.images[0]}
-              heightClassName="h-[460px] sm:h-[560px]"
-            />
+            <Suspense
+              fallback={
+                <div className="h-[460px] sm:h-[560px] rounded-2xl border border-[#E8DFD2] bg-[#FAF7F2] flex flex-col items-center justify-center gap-2 text-xs text-[#78716C]">
+                  <div className="w-7 h-7 rounded-full border-2 border-[#C89B9B] border-t-[#292524] animate-spin" />
+                  <span>در حال بارگذاری موتور نمایش سه‌بعدی...</span>
+                </div>
+              }
+            >
+              <Mannequin3DCanvas
+                mannequinUrl={garment.avatarUrl}
+                garmentUrl={garment.glbUrl}
+                bodyType={bodyType}
+                transform={effectiveTransform}
+                appearance={effectiveAppearance}
+                backgroundHex={bundle.settings.backgroundHex}
+                lightingPreset={bundle.settings.studioLightingPreset}
+                badgeTitle={product.titleFa}
+                badgeSubtitle={`${garment.fabricType || primaryMaterial?.nameFa || ''} · ${
+                  BODY_TYPES.find((b) => b.id === bodyType)?.label || ''
+                }`}
+                fallbackImageUrl={product.images[0]}
+                heightClassName="h-[460px] sm:h-[560px]"
+              />
+            </Suspense>
           </div>
 
           {/* Interactive Fit & Appearance Controls */}

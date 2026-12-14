@@ -53,6 +53,22 @@ export async function importDatasetToPostgres(
   }
   const db = getDb();
   const skippedDetails: string[] = [];
+  const validUserIds = new Set(dataset.users.map((u) => u.id));
+  const validProductIds = new Set(dataset.products.map((p) => p.id));
+  const validVariantIds = new Set(dataset.products.flatMap((p) => p.variants.map((v) => v.id)));
+
+  const vfSlice =
+    dataset.virtualAvatars && dataset.virtualAvatars.length > 0
+      ? {
+          virtualFittingAssets: dataset.virtualFittingAssets || [],
+          virtualAvatars: dataset.virtualAvatars || [],
+          virtualGarments: dataset.virtualGarments || [],
+          garmentMaterials: dataset.garmentMaterials || [],
+          garmentVariants: dataset.garmentVariants || [],
+          garmentSizes: dataset.garmentSizes || [],
+          virtualFittingSettings: dataset.virtualFittingSettings,
+        }
+      : buildInitialVirtualFittingSeed();
 
   await db.transaction(async (tx) => {
     for (const u of dataset.users) {
@@ -78,6 +94,10 @@ export async function importDatasetToPostgres(
     }
 
     for (const a of dataset.addresses) {
+      if (!validUserIds.has(a.userId)) {
+        skippedDetails.push(`address:${a.id}:missing_user:${a.userId}`);
+        continue;
+      }
       await tx
         .insert(schema.addresses)
         .values({
@@ -234,7 +254,7 @@ export async function importDatasetToPostgres(
         .values({
           id: r.id,
           productId: r.productId,
-          userId: r.userId || null,
+          userId: r.userId && validUserIds.has(r.userId) ? r.userId : null,
           userName: r.userName,
           rating: r.rating,
           title: r.title,
@@ -281,7 +301,8 @@ export async function importDatasetToPostgres(
     }
 
     for (const c of dataset.carts) {
-      const userId = c.id.startsWith('user:') ? c.id.slice(5) : null;
+      const rawUserId = c.id.startsWith('user:') ? c.id.slice(5) : null;
+      const userId = rawUserId && validUserIds.has(rawUserId) ? rawUserId : null;
       await tx
         .insert(schema.carts)
         .values({
@@ -295,6 +316,10 @@ export async function importDatasetToPostgres(
         .onConflictDoNothing();
 
       for (const item of c.items) {
+        if (!validProductIds.has(item.productId) || !validVariantIds.has(item.variantId)) {
+          skippedDetails.push(`cart_item:${c.id}:${item.variantId}:missing_product_or_variant`);
+          continue;
+        }
         await tx
           .insert(schema.cartItems)
           .values({
@@ -309,8 +334,13 @@ export async function importDatasetToPostgres(
     }
 
     for (const [ownerKey, productIds] of Object.entries(dataset.wishlists)) {
-      const userId = ownerKey.startsWith('user:') ? ownerKey.slice(5) : null;
+      const rawUserId = ownerKey.startsWith('user:') ? ownerKey.slice(5) : null;
+      const userId = rawUserId && validUserIds.has(rawUserId) ? rawUserId : null;
       for (const productId of productIds) {
+        if (!validProductIds.has(productId)) {
+          skippedDetails.push(`wishlist:${ownerKey}:${productId}:missing_product`);
+          continue;
+        }
         await tx
           .insert(schema.wishlists)
           .values({
@@ -329,7 +359,7 @@ export async function importDatasetToPostgres(
         .values({
           id: o.id,
           orderNumber: o.orderNumber,
-          userId: o.userId,
+          userId: o.userId && validUserIds.has(o.userId) ? o.userId : null,
           customerName: o.customerName,
           customerMobile: o.customerMobile,
           customerEmail: o.customerEmail,
@@ -503,47 +533,85 @@ export async function importDatasetToPostgres(
         .onConflictDoNothing();
     }
 
-    const vfSlice =
-      dataset.virtualAvatars && dataset.virtualAvatars.length > 0
-        ? {
-            virtualFittingAssets: dataset.virtualFittingAssets || [],
-            virtualAvatars: dataset.virtualAvatars || [],
-            virtualGarments: dataset.virtualGarments || [],
-            garmentMaterials: dataset.garmentMaterials || [],
-            garmentVariants: dataset.garmentVariants || [],
-            garmentSizes: dataset.garmentSizes || [],
-            virtualFittingSettings: dataset.virtualFittingSettings,
-          }
-        : buildInitialVirtualFittingSeed();
+    const validVfAssetIds = new Set(vfSlice.virtualFittingAssets.map((a) => a.id));
+    const validVfAvatarIds = new Set(vfSlice.virtualAvatars.map((av) => av.id));
+    const validVfGarmentIds = new Set<string>();
+    const validVfMaterialIds = new Set<string>();
 
     for (const a of vfSlice.virtualFittingAssets) {
+      const safeUploadedById =
+        a.storageKey.startsWith('builtin/') ||
+        a.uploadedById === 'system' ||
+        !a.uploadedById ||
+        !validUserIds.has(a.uploadedById)
+          ? null
+          : a.uploadedById;
       await tx
         .insert(schema.virtualFittingAssets)
-        .values({ ...a, createdAt: new Date(a.createdAt) })
+        .values({
+          ...a,
+          uploadedById: safeUploadedById,
+          createdAt: new Date(a.createdAt),
+        })
         .onConflictDoNothing();
     }
     for (const av of vfSlice.virtualAvatars) {
       await tx
         .insert(schema.virtualAvatars)
-        .values({ ...av, createdAt: new Date(av.createdAt), updatedAt: new Date(av.updatedAt) })
+        .values({
+          ...av,
+          baseAssetId: av.baseAssetId && validVfAssetIds.has(av.baseAssetId) ? av.baseAssetId : null,
+          createdAt: new Date(av.createdAt),
+          updatedAt: new Date(av.updatedAt),
+        })
         .onConflictDoNothing();
     }
     for (const g of vfSlice.virtualGarments) {
+      if (!validProductIds.has(g.productId) || !validVfAvatarIds.has(g.avatarId)) {
+        skippedDetails.push(`virtual_garment:${g.id}:missing_product_or_avatar`);
+        continue;
+      }
+      validVfGarmentIds.add(g.id);
       await tx
         .insert(schema.virtualGarments)
-        .values({ ...g, createdAt: new Date(g.createdAt), updatedAt: new Date(g.updatedAt) })
+        .values({
+          ...g,
+          glbAssetId: g.glbAssetId && validVfAssetIds.has(g.glbAssetId) ? g.glbAssetId : null,
+          createdAt: new Date(g.createdAt),
+          updatedAt: new Date(g.updatedAt),
+        })
         .onConflictDoNothing();
     }
     for (const m of vfSlice.garmentMaterials) {
+      if (!validVfGarmentIds.has(m.garmentId)) continue;
+      validVfMaterialIds.add(m.id);
       await tx
         .insert(schema.garmentMaterials)
-        .values({ ...m, createdAt: new Date(m.createdAt) })
+        .values({
+          ...m,
+          albedoAssetId: m.albedoAssetId && validVfAssetIds.has(m.albedoAssetId) ? m.albedoAssetId : null,
+          normalAssetId: m.normalAssetId && validVfAssetIds.has(m.normalAssetId) ? m.normalAssetId : null,
+          roughnessAssetId:
+            m.roughnessAssetId && validVfAssetIds.has(m.roughnessAssetId) ? m.roughnessAssetId : null,
+          aoAssetId: m.aoAssetId && validVfAssetIds.has(m.aoAssetId) ? m.aoAssetId : null,
+          createdAt: new Date(m.createdAt),
+        })
         .onConflictDoNothing();
     }
     for (const gv of vfSlice.garmentVariants) {
-      await tx.insert(schema.garmentVariants).values(gv).onConflictDoNothing();
+      if (!validVfGarmentIds.has(gv.garmentId)) continue;
+      await tx
+        .insert(schema.garmentVariants)
+        .values({
+          ...gv,
+          productVariantId:
+            gv.productVariantId && validVariantIds.has(gv.productVariantId) ? gv.productVariantId : null,
+          materialId: gv.materialId && validVfMaterialIds.has(gv.materialId) ? gv.materialId : null,
+        })
+        .onConflictDoNothing();
     }
     for (const gsz of vfSlice.garmentSizes) {
+      if (!validVfGarmentIds.has(gsz.garmentId)) continue;
       await tx.insert(schema.garmentSizes).values(gsz).onConflictDoNothing();
     }
     if (vfSlice.virtualFittingSettings) {
@@ -586,6 +654,9 @@ export async function importDatasetToPostgres(
     [payCount],
     [cmsCount],
     [bannerCount],
+    [vfAssetCount],
+    [vfAvatarCount],
+    [vfGarmentCount],
     [sumRow],
     [paySumRow],
   ] = await Promise.all([
@@ -606,6 +677,9 @@ export async function importDatasetToPostgres(
     db.select({ value: count() }).from(schema.paymentTransactions),
     db.select({ value: count() }).from(schema.cmsPages),
     db.select({ value: count() }).from(schema.banners),
+    db.select({ value: count() }).from(schema.virtualFittingAssets),
+    db.select({ value: count() }).from(schema.virtualAvatars),
+    db.select({ value: count() }).from(schema.virtualGarments),
     db
       .select({
         total: sql<string>`COALESCE(SUM(${schema.orders.totalToman}), 0)`,
@@ -624,6 +698,10 @@ export async function importDatasetToPostgres(
     db.execute(sql`SELECT COUNT(*)::int AS c FROM order_items oi LEFT JOIN orders o ON oi.order_id = o.id WHERE o.id IS NULL`),
     db.execute(sql`SELECT COUNT(*)::int AS c FROM payment_transactions pt LEFT JOIN orders o ON pt.order_id = o.id WHERE o.id IS NULL`),
     db.execute(sql`SELECT COUNT(*)::int AS c FROM shipments s LEFT JOIN orders o ON s.order_id = o.id WHERE o.id IS NULL`),
+    db.execute(sql`SELECT COUNT(*)::int AS c FROM virtual_fitting_assets a LEFT JOIN users u ON a.uploaded_by_id = u.id WHERE a.uploaded_by_id IS NOT NULL AND u.id IS NULL`),
+    db.execute(sql`SELECT COUNT(*)::int AS c FROM virtual_avatars av LEFT JOIN virtual_fitting_assets a ON av.base_asset_id = a.id WHERE av.base_asset_id IS NOT NULL AND a.id IS NULL`),
+    db.execute(sql`SELECT COUNT(*)::int AS c FROM virtual_garments g LEFT JOIN products p ON g.product_id = p.id WHERE p.id IS NULL`),
+    db.execute(sql`SELECT COUNT(*)::int AS c FROM virtual_garments g LEFT JOIN virtual_avatars av ON g.avatar_id = av.id WHERE av.id IS NULL`),
   ]);
 
   const orphanChecks: Record<string, number> = {
@@ -633,6 +711,10 @@ export async function importDatasetToPostgres(
     orderItemsMissingOrder: Number((fkChecks[3].rows[0] as { c: number }).c),
     paymentsMissingOrder: Number((fkChecks[4].rows[0] as { c: number }).c),
     shipmentsMissingOrder: Number((fkChecks[5].rows[0] as { c: number }).c),
+    virtualAssetsMissingUploader: Number((fkChecks[6].rows[0] as { c: number }).c),
+    virtualAvatarsMissingBaseAsset: Number((fkChecks[7].rows[0] as { c: number }).c),
+    virtualGarmentsMissingProduct: Number((fkChecks[8].rows[0] as { c: number }).c),
+    virtualGarmentsMissingAvatar: Number((fkChecks[9].rows[0] as { c: number }).c),
   };
   const foreignKeyIntegrityPassed = Object.values(orphanChecks).every((c) => c === 0);
 
@@ -654,6 +736,9 @@ export async function importDatasetToPostgres(
     payments: dataset.payments.length,
     cmsPages: dataset.cmsPages.length,
     banners: dataset.banners.length,
+    virtualFittingAssets: vfSlice.virtualFittingAssets.length,
+    virtualAvatars: vfSlice.virtualAvatars.length,
+    virtualGarments: vfSlice.virtualGarments.length,
   };
 
   const migratedCounts: Record<string, number> = {
@@ -674,6 +759,9 @@ export async function importDatasetToPostgres(
     payments: Number(payCount.value),
     cmsPages: Number(cmsCount.value),
     banners: Number(bannerCount.value),
+    virtualFittingAssets: Number(vfAssetCount.value),
+    virtualAvatars: Number(vfAvatarCount.value),
+    virtualGarments: Number(vfGarmentCount.value),
   };
 
   const countsMatched = Object.keys(expectedCounts).every((k) => migratedCounts[k] >= expectedCounts[k]);

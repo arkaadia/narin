@@ -4,6 +4,21 @@ All notable releases, security improvements, database migrations, and operationa
 
 ---
 
+## [1.3.1] - 2026-12-14 (stable)
+
+### Release Metadata
+- **Release ID**: `narin-1.3.1-20261214`
+- **Database Schema Version**: `0003` (`drizzle/0003_silent_mentallo.sql`)
+- **Minimum Compatible Version**: `1.0.0`
+
+### Fixed
+- **PostgreSQL `psql` Variable Substitution in `install.sh`**: Replaced `psql -tAc "... :'db_user';"` and `psql -tAc "... :'db_name';"` (which bypassed `psql` variable interpolation under `-c` and masked errors via `|| true`) with `psql -X -v ON_ERROR_STOP=1 -v ... -tA <<'EOSQL'` heredocs, explicit ownership/privilege checks (`public` schema `CREATE`), and fail-fast exit handling.
+- **PostgreSQL Seed Foreign Key Violation (`virtual_fitting_assets_uploaded_by_id_users_id_fk`)**: Changed built-in 3D asset metadata in `virtualFittingService.ts` from `uploadedById: 'system'` to `uploadedById: null` (matching the nullable `onDelete: 'set null'` schema) and hardened `server/db/seed-pg.ts` to validate and normalize all `uploadedById`, `productVariantId`, `productId`, and `avatarId` foreign keys, plus fail loudly if post-seed table or FK verification fails.
+- **Installer Credential Preservation & `.env` Hygiene (`install.sh`)**: Added interactive confirmation before rotating existing `.env` DB passwords, timestamped `.env.pre-<version>-<timestamp>` backups in `${SHARED_DIR}/backups/`, and removed `NODE_ENV=production` from the generated `.env` file (while keeping `Environment=NODE_ENV=production` in `narin.service`) to eliminate Vite build warnings.
+- **Vite 8 Production Bundle Warnings & Code Splitting**: Replaced `__dirname` in `vite.config.ts` with `import.meta.dirname`, configured `build.rolldownOptions.output.codeSplitting` (`react-vendor`, `ui-vendor`, `three-extras`, `three-vendor` with `maxSize: 380_000`), and lazy-loaded routes (`src/App.tsx`) plus `Mannequin3DCanvas` (`Product3DViewerSection.tsx`, `VirtualTryOnStudio.tsx`, `Narin3dStudioPanel.tsx`) via `React.lazy`/`Suspense`. Every built JS chunk is under 500 kB with zero Vite warnings.
+
+---
+
 ## [1.3.0] - 2026-12-14 (stable)
 
 ### Release Metadata

@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { Suspense, lazy, useCallback, useEffect, useMemo, useState } from 'react';
 import {
   Box,
   CheckCircle2,
@@ -12,7 +12,12 @@ import {
 } from 'lucide-react';
 import { toPersianDigits } from '../../../lib/formatters.ts';
 import type { Product } from '../../../types/ecommerce.ts';
-import { Mannequin3DCanvas } from '../components/Mannequin3DCanvas.tsx';
+
+const Mannequin3DCanvas = lazy(() =>
+  import('../components/Mannequin3DCanvas.tsx').then((m) => ({
+    default: m.Mannequin3DCanvas,
+  })),
+);
 import {
   type Admin3dOverviewResponse,
   type UpsertGarmentPayload,
@@ -493,53 +498,62 @@ export function Narin3dStudioPanel({ products, showToast }: Narin3dStudioPanelPr
               </div>
             </div>
 
-            <Mannequin3DCanvas
-              mannequinUrl={activeAvatar?.assetUrl || null}
-              garmentUrl={activeGlbAsset?.url || null}
-              bodyType={previewBodyType}
-              transform={{
-                positionX: draft.positionX,
-                positionY: draft.positionY,
-                positionZ: draft.positionZ,
-                rotationX: draft.rotationX,
-                rotationY: draft.rotationY,
-                rotationZ: draft.rotationZ,
-                scaleX: draft.scaleX,
-                scaleY: draft.scaleY,
-                scaleZ: draft.scaleZ,
-              }}
-              appearance={
-                draft.material
-                  ? {
-                      colorHex: previewColorHex || draft.material.baseColorHex,
-                      fabricPreset: draft.material.fabricPreset,
-                      roughness: draft.material.roughness,
-                      metalness: draft.material.metalness,
-                      sheen: draft.material.sheen,
-                      sheenRoughness: draft.material.sheenRoughness,
-                      opacity: draft.material.opacity,
-                      albedoUrl: draft.material.albedoAssetId
-                        ? assetUrlMap.get(draft.material.albedoAssetId) || null
-                        : null,
-                      normalUrl: draft.material.normalAssetId
-                        ? assetUrlMap.get(draft.material.normalAssetId) || null
-                        : null,
-                      roughnessUrl: draft.material.roughnessAssetId
-                        ? assetUrlMap.get(draft.material.roughnessAssetId) || null
-                        : null,
-                      aoUrl: draft.material.aoAssetId
-                        ? assetUrlMap.get(draft.material.aoAssetId) || null
-                        : null,
-                    }
-                  : null
+            <Suspense
+              fallback={
+                <div className="h-[460px] rounded-2xl border border-[#E8DFD2] bg-[#FAF7F2] flex flex-col items-center justify-center gap-2 text-xs text-[#78716C]">
+                  <div className="w-7 h-7 rounded-full border-2 border-[#C89B9B] border-t-[#292524] animate-spin" />
+                  <span>در حال بارگذاری پیش‌نمایش سه‌بعدی...</span>
+                </div>
               }
-              backgroundHex={studio.settings.backgroundHex}
-              lightingPreset={studio.settings.studioLightingPreset}
-              badgeTitle={selectedProduct.titleFa}
-              badgeSubtitle={activeGlbAsset ? activeGlbAsset.originalFilename : 'بدون فایل لباس .glb'}
-              fallbackImageUrl={selectedProduct.images[0]}
-              heightClassName="h-[460px]"
-            />
+            >
+              <Mannequin3DCanvas
+                mannequinUrl={activeAvatar?.assetUrl || null}
+                garmentUrl={activeGlbAsset?.url || null}
+                bodyType={previewBodyType}
+                transform={{
+                  positionX: draft.positionX,
+                  positionY: draft.positionY,
+                  positionZ: draft.positionZ,
+                  rotationX: draft.rotationX,
+                  rotationY: draft.rotationY,
+                  rotationZ: draft.rotationZ,
+                  scaleX: draft.scaleX,
+                  scaleY: draft.scaleY,
+                  scaleZ: draft.scaleZ,
+                }}
+                appearance={
+                  draft.material
+                    ? {
+                        colorHex: previewColorHex || draft.material.baseColorHex,
+                        fabricPreset: draft.material.fabricPreset,
+                        roughness: draft.material.roughness,
+                        metalness: draft.material.metalness,
+                        sheen: draft.material.sheen,
+                        sheenRoughness: draft.material.sheenRoughness,
+                        opacity: draft.material.opacity,
+                        albedoUrl: draft.material.albedoAssetId
+                          ? assetUrlMap.get(draft.material.albedoAssetId) || null
+                          : null,
+                        normalUrl: draft.material.normalAssetId
+                          ? assetUrlMap.get(draft.material.normalAssetId) || null
+                          : null,
+                        roughnessUrl: draft.material.roughnessAssetId
+                          ? assetUrlMap.get(draft.material.roughnessAssetId) || null
+                          : null,
+                        aoUrl: draft.material.aoAssetId
+                          ? assetUrlMap.get(draft.material.aoAssetId) || null
+                          : null,
+                      }
+                    : null
+                }
+                backgroundHex={studio.settings.backgroundHex}
+                lightingPreset={studio.settings.studioLightingPreset}
+                badgeTitle={selectedProduct.titleFa}
+                badgeSubtitle={activeGlbAsset ? activeGlbAsset.originalFilename : 'بدون فایل لباس .glb'}
+                fallbackImageUrl={selectedProduct.images[0]}
+                heightClassName="h-[460px]"
+              />
+            </Suspense>
 
             {activeGlbAsset && (
               <div className="grid grid-cols-3 gap-2 text-[11px] bg-[#FAF7F2] border border-[#E8DFD2] rounded-xl p-3 tabular-nums">

@@ -1,9 +1,14 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { Suspense, lazy, useEffect, useMemo, useState } from 'react';
 import { ArrowRight, Box, Check, Ruler, ShieldCheck, ShoppingBag } from 'lucide-react';
 import { useStore } from '../context/StoreContext.tsx';
 import { formatToman, toPersianDigits } from '../lib/formatters.ts';
-import { Mannequin3DCanvas } from '../modules/virtual-fitting/components/Mannequin3DCanvas.tsx';
 import { virtualFittingApi } from '../modules/virtual-fitting/services/virtualFittingApi.ts';
+
+const Mannequin3DCanvas = lazy(() =>
+  import('../modules/virtual-fitting/components/Mannequin3DCanvas.tsx').then((m) => ({
+    default: m.Mannequin3DCanvas,
+  })),
+);
 import type {
   FabricPreset,
   HydratedVirtualGarment,
@@ -417,21 +422,30 @@ export function VirtualTryOnStudio({
 
         {/* Live 3D Stage & Purchase Column */}
         <section className="lg:col-span-7 space-y-5">
-          <Mannequin3DCanvas
-            mannequinUrl={activeAvatar?.assetUrl || activeGarment.avatarUrl}
-            garmentUrl={activeGarment.glbUrl}
-            bodyType={bodyType}
-            transform={effectiveTransform}
-            appearance={effectiveAppearance}
-            backgroundHex={settings?.backgroundHex}
-            lightingPreset={settings?.studioLightingPreset}
-            badgeTitle={activeProduct.titleFa}
-            badgeSubtitle={`${activeGarment.fabricType || ''} · ${
-              BODY_OPTIONS.find((b) => b.id === bodyType)?.title || ''
-            }`}
-            fallbackImageUrl={activeProduct.images[0]}
-            heightClassName="h-[480px] sm:h-[580px]"
-          />
+          <Suspense
+            fallback={
+              <div className="h-[480px] sm:h-[580px] rounded-2xl border border-[#E8DFD2] bg-[#FAF7F2] flex flex-col items-center justify-center gap-2 text-xs text-[#78716C]">
+                <div className="w-7 h-7 rounded-full border-2 border-[#C89B9B] border-t-[#292524] animate-spin" />
+                <span>در حال راه‌اندازی صحنه سه‌بعدی مانکن...</span>
+              </div>
+            }
+          >
+            <Mannequin3DCanvas
+              mannequinUrl={activeAvatar?.assetUrl || activeGarment.avatarUrl}
+              garmentUrl={activeGarment.glbUrl}
+              bodyType={bodyType}
+              transform={effectiveTransform}
+              appearance={effectiveAppearance}
+              backgroundHex={settings?.backgroundHex}
+              lightingPreset={settings?.studioLightingPreset}
+              badgeTitle={activeProduct.titleFa}
+              badgeSubtitle={`${activeGarment.fabricType || ''} · ${
+                BODY_OPTIONS.find((b) => b.id === bodyType)?.title || ''
+              }`}
+              fallbackImageUrl={activeProduct.images[0]}
+              heightClassName="h-[480px] sm:h-[580px]"
+            />
+          </Suspense>
 
           <div className="bg-white border border-[#E8DFD2] rounded-2xl p-6 space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-4">

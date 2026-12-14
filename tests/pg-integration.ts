@@ -152,6 +152,15 @@ async function main() {
       assert.equal(report1.countsMatched, true, 'Post-import counts must match source');
       assert.equal(report1.financialAggregatesMatched, true, 'Order & payment Toman totals must match source');
       assert.equal(report1.foreignKeyIntegrityPassed, true, 'Zero FK orphans allowed');
+      assert.ok(report1.migratedCounts.virtualFittingAssets >= 4, 'Built-in 3D assets must be seeded');
+      assert.ok(report1.migratedCounts.virtualAvatars >= 1, 'Built-in 3D avatar must be seeded');
+
+      const [mannequinRow] = await db
+        .select()
+        .from(schema.virtualFittingAssets)
+        .where(eq(schema.virtualFittingAssets.id, 'asset-mannequin-female-v1'));
+      assert.ok(mannequinRow, 'asset-mannequin-female-v1 must exist in virtual_fitting_assets');
+      assert.equal(mannequinRow.uploadedById, null, 'Built-in system asset must use NULL uploaded_by_id');
 
       // Run import a second time to verify idempotency (no duplicates or errors)
       const report2 = await importDatasetToPostgres(dataset, hasJson ? 'data/store.json' : 'initial_seed', null);

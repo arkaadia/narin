@@ -91,7 +91,7 @@ function inspectBuiltinAsset(
     meshCount: info.meshCount,
     triangleCount: info.triangleCount,
     morphTargets: info.morphTargets,
-    uploadedById: 'system',
+    uploadedById: null,
     createdAt: new Date().toISOString(),
   };
 }
@@ -627,12 +627,21 @@ async function readPostgresVirtualFittingSlice(): Promise<VirtualFittingDatasetS
   if (rawAvatars.length === 0 && rawAssets.length === 0) {
     // Auto-seed built-in mannequin & default garments if DB has migrated schema but empty 3D tables
     const seed = buildInitialVirtualFittingSeed();
+    const [existingProducts, existingVariants] = await Promise.all([
+      db.select({ id: schema.products.id }).from(schema.products),
+      db.select({ id: schema.productVariants.id }).from(schema.productVariants),
+    ]);
+    const validProductIds = new Set(existingProducts.map((p) => p.id));
+    const validVariantIds = new Set(existingVariants.map((v) => v.id));
+    const seededGarmentIds = new Set<string>();
+
     await db.transaction(async (tx) => {
       for (const a of seed.virtualFittingAssets) {
         await tx
           .insert(schema.virtualFittingAssets)
           .values({
             ...a,
+            uploadedById: null,
             createdAt: new Date(a.createdAt),
           })
           .onConflictDoNothing();
@@ -648,6 +657,8 @@ async function readPostgresVirtualFittingSlice(): Promise<VirtualFittingDatasetS
           .onConflictDoNothing();
       }
       for (const g of seed.virtualGarments) {
+        if (!validProductIds.has(g.productId)) continue;
+        seededGarmentIds.add(g.id);
         await tx
           .insert(schema.virtualGarments)
           .values({
@@ -658,6 +669,7 @@ async function readPostgresVirtualFittingSlice(): Promise<VirtualFittingDatasetS
           .onConflictDoNothing();
       }
       for (const m of seed.garmentMaterials) {
+        if (!seededGarmentIds.has(m.garmentId)) continue;
         await tx
           .insert(schema.garmentMaterials)
           .values({
@@ -667,9 +679,20 @@ async function readPostgresVirtualFittingSlice(): Promise<VirtualFittingDatasetS
           .onConflictDoNothing();
       }
       for (const v of seed.garmentVariants) {
-        await tx.insert(schema.garmentVariants).values(v).onConflictDoNothing();
+        if (!seededGarmentIds.has(v.garmentId)) continue;
+        await tx
+          .insert(schema.garmentVariants)
+          .values({
+            ...v,
+            productVariantId:
+              v.productVariantId && validVariantIds.has(v.productVariantId)
+                ? v.productVariantId
+                : null,
+          })
+          .onConflictDoNothing();
       }
       for (const s of seed.garmentSizes) {
+        if (!seededGarmentIds.has(s.garmentId)) continue;
         await tx.insert(schema.garmentSizes).values(s).onConflictDoNothing();
       }
       await tx
@@ -680,7 +703,13 @@ async function readPostgresVirtualFittingSlice(): Promise<VirtualFittingDatasetS
         })
         .onConflictDoNothing();
     });
-    return seed;
+    return {
+      ...seed,
+      virtualGarments: seed.virtualGarments.filter((g) => seededGarmentIds.has(g.id)),
+      garmentMaterials: seed.garmentMaterials.filter((m) => seededGarmentIds.has(m.garmentId)),
+      garmentVariants: seed.garmentVariants.filter((v) => seededGarmentIds.has(v.garmentId)),
+      garmentSizes: seed.garmentSizes.filter((s) => seededGarmentIds.has(s.garmentId)),
+    };
   }
 
   if (!pgBuiltinAssetsSynced) {

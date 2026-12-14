@@ -1,16 +1,34 @@
+import { Suspense, lazy } from 'react';
 import { StoreProvider, useStore } from './context/StoreContext.tsx';
-import { AccountPage } from './components/AccountPage.tsx';
-import { AdminDashboard } from './components/AdminDashboard.tsx';
 import { CartDrawer } from './components/CartDrawer.tsx';
-import { CatalogPage } from './components/CatalogPage.tsx';
-import { CheckoutPage } from './components/CheckoutPage.tsx';
-import { CmsPageView } from './components/CmsPageView.tsx';
 import { Footer } from './components/Footer.tsx';
 import { HomePage } from './components/HomePage.tsx';
 import { Navbar } from './components/Navbar.tsx';
-import { OrderTrackingPage } from './components/OrderTrackingPage.tsx';
-import { ProductDetailPage } from './components/ProductDetailPage.tsx';
-import { VirtualTryOnStudio } from './components/VirtualTryOnStudio.tsx';
+
+const AccountPage = lazy(() =>
+  import('./components/AccountPage.tsx').then((m) => ({ default: m.AccountPage })),
+);
+const AdminDashboard = lazy(() =>
+  import('./components/AdminDashboard.tsx').then((m) => ({ default: m.AdminDashboard })),
+);
+const CatalogPage = lazy(() =>
+  import('./components/CatalogPage.tsx').then((m) => ({ default: m.CatalogPage })),
+);
+const CheckoutPage = lazy(() =>
+  import('./components/CheckoutPage.tsx').then((m) => ({ default: m.CheckoutPage })),
+);
+const CmsPageView = lazy(() =>
+  import('./components/CmsPageView.tsx').then((m) => ({ default: m.CmsPageView })),
+);
+const OrderTrackingPage = lazy(() =>
+  import('./components/OrderTrackingPage.tsx').then((m) => ({ default: m.OrderTrackingPage })),
+);
+const ProductDetailPage = lazy(() =>
+  import('./components/ProductDetailPage.tsx').then((m) => ({ default: m.ProductDetailPage })),
+);
+const VirtualTryOnStudio = lazy(() =>
+  import('./components/VirtualTryOnStudio.tsx').then((m) => ({ default: m.VirtualTryOnStudio })),
+);
 
 function StorefrontShell() {
   const { route, loading, toast } = useStore();
@@ -24,31 +42,41 @@ function StorefrontShell() {
           <div className="max-w-7xl mx-auto px-4 py-20 text-center text-sm text-[#78716C]">
             در حال آماده‌سازی خانه مد نارین...
           </div>
-        ) : route.view === 'home' ? (
-          <HomePage />
-        ) : route.view === 'catalog' ? (
-          <CatalogPage
-            initialCategorySlug={route.categorySlug}
-            initialSearch={route.searchQuery}
-            initialDiscounted={route.onlyDiscounted}
-          />
-        ) : route.view === 'product' ? (
-          <ProductDetailPage slug={route.slug} />
-        ) : route.view === 'tryon' ? (
-          <VirtualTryOnStudio
-            initialProductId={route.productId}
-            initialVariantId={route.variantId}
-          />
-        ) : route.view === 'checkout' ? (
-          <CheckoutPage />
-        ) : route.view === 'account' ? (
-          <AccountPage />
-        ) : route.view === 'tracking' ? (
-          <OrderTrackingPage initialOrderNumber={route.initialOrderNumber} />
-        ) : route.view === 'cms' ? (
-          <CmsPageView slug={route.slug} />
         ) : (
-          <AdminDashboard />
+          <Suspense
+            fallback={
+              <div className="max-w-7xl mx-auto px-4 py-20 text-center text-sm text-[#78716C]">
+                در حال بارگذاری بخش...
+              </div>
+            }
+          >
+            {route.view === 'home' ? (
+              <HomePage />
+            ) : route.view === 'catalog' ? (
+              <CatalogPage
+                initialCategorySlug={route.categorySlug}
+                initialSearch={route.searchQuery}
+                initialDiscounted={route.onlyDiscounted}
+              />
+            ) : route.view === 'product' ? (
+              <ProductDetailPage slug={route.slug} />
+            ) : route.view === 'tryon' ? (
+              <VirtualTryOnStudio
+                initialProductId={route.productId}
+                initialVariantId={route.variantId}
+              />
+            ) : route.view === 'checkout' ? (
+              <CheckoutPage />
+            ) : route.view === 'account' ? (
+              <AccountPage />
+            ) : route.view === 'tracking' ? (
+              <OrderTrackingPage initialOrderNumber={route.initialOrderNumber} />
+            ) : route.view === 'cms' ? (
+              <CmsPageView slug={route.slug} />
+            ) : (
+              <AdminDashboard />
+            )}
+          </Suspense>
         )}
       </div>
 

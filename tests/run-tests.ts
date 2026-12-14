@@ -1100,6 +1100,66 @@ async function main() {
       assert.equal(fs.existsSync(path.resolve(process.cwd(), 'server/services/tryon.ts')), false);
     });
 
+    // 20. Verify seed foreign-key integrity and installer SQL/env hygiene
+    await record('Seed dataset has zero broken foreign keys and installer avoids -c psql variable bugs', async () => {
+      const { createInitialSeed } = await import('../server/db/seed.ts');
+      const seed = createInitialSeed();
+      const vfAssets = seed.virtualFittingAssets || [];
+      const vfAvatars = seed.virtualAvatars || [];
+      const vfGarments = seed.virtualGarments || [];
+      const vfVariants = seed.garmentVariants || [];
+      const vfMaterials = seed.garmentMaterials || [];
+      const vfSizes = seed.garmentSizes || [];
+
+      assert.ok(vfAssets.length >= 4, 'Expected built-in 3D assets in initial seed');
+      assert.ok(vfAvatars.length >= 1, 'Expected built-in 3D avatar in initial seed');
+
+      const userIds = new Set(seed.users.map((u) => u.id));
+      const assetIds = new Set(vfAssets.map((a) => a.id));
+      const avatarIds = new Set(vfAvatars.map((a) => a.id));
+      const productIds = new Set(seed.products.map((p) => p.id));
+      const variantIds = new Set(seed.products.flatMap((p) => p.variants.map((v) => v.id)));
+
+      for (const asset of vfAssets) {
+        if (asset.storageKey.startsWith('builtin/')) {
+          assert.equal(asset.uploadedById, null, `Built-in asset ${asset.id} must have uploadedById=null`);
+        }
+        if (asset.uploadedById !== null) {
+          assert.equal(userIds.has(asset.uploadedById), true, `Missing uploader FK for ${asset.id}`);
+        }
+      }
+      for (const av of vfAvatars) {
+        assert.ok(av.baseAssetId !== null, `Avatar ${av.id} must reference a base asset`);
+        assert.equal(assetIds.has(av.baseAssetId), true, `Missing baseAssetId for avatar ${av.id}`);
+      }
+      const garmentIds = new Set(vfGarments.map((g) => g.id));
+      for (const g of vfGarments) {
+        assert.equal(productIds.has(g.productId), true, `Missing productId for garment ${g.id}`);
+        assert.equal(avatarIds.has(g.avatarId), true, `Missing avatarId for garment ${g.id}`);
+        if (g.glbAssetId) assert.equal(assetIds.has(g.glbAssetId), true);
+      }
+      for (const gv of vfVariants) {
+        assert.equal(garmentIds.has(gv.garmentId), true, `Missing garmentId for variant ${gv.id}`);
+        if (gv.productVariantId) {
+          assert.equal(variantIds.has(gv.productVariantId), true, `Missing variantId ${gv.productVariantId}`);
+        }
+      }
+      for (const gm of vfMaterials) {
+        assert.equal(garmentIds.has(gm.garmentId), true, `Missing garmentId for material ${gm.id}`);
+      }
+      for (const gs of vfSizes) {
+        assert.equal(garmentIds.has(gs.garmentId), true, `Missing garmentId for size ${gs.id}`);
+      }
+
+      const installScript = fs.readFileSync(path.resolve(process.cwd(), 'install.sh'), 'utf-8');
+      assert.equal(/-tAc[^#\n]*:'[A-Za-z_]/.test(installScript), false, 'install.sh must not pass psql :var inside -c');
+      assert.match(installScript, /psql[\s\S]*<<'EOSQL'[\s\S]*:'db_user'/);
+      assert.match(installScript, /psql[\s\S]*<<'EOSQL'[\s\S]*:'db_name'/);
+      const envTemplateMatch = installScript.match(/cat > "\$\{env_file\}\.tmp" <<EOF[\s\S]*?\nEOF/);
+      assert.ok(envTemplateMatch, 'install.sh .env heredoc must exist');
+      assert.equal(/^NODE_ENV=production/m.test(envTemplateMatch[0]), false, '.env template must not set NODE_ENV=production');
+    });
+
     console.log('\n--- TEST SUMMARY (PREVIEW SUITE + PG CHECKS) ---');
     const passed = results.filter((r) => r.status === 'PASS').length;
     const failed = results.filter((r) => r.status === 'FAIL').length;

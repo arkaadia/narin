@@ -543,9 +543,15 @@ setup_postgresql_database() {
     prev_db="$(read_env_value "$existing_env" "PGDATABASE")"
     prev_pw="$(read_env_value "$existing_env" "PGPASSWORD")"
     if [[ "$prev_user" == "$DB_USER" && "$prev_db" == "$DB_NAME" && -n "$prev_pw" ]]; then
-      if PGPASSWORD="$prev_pw" psql -h 127.0.0.1 -U "$DB_USER" -d "$DB_NAME" -c "SELECT 1;" >/dev/null 2>&1; then
+      if PGPASSWORD="$prev_pw" psql -X -h 127.0.0.1 -U "$DB_USER" -d "$DB_NAME" -tAc "SELECT 1;" >/dev/null 2>&1; then
         reuse_pw="$prev_pw"
         log_ok "Reusing verified existing database credentials from ${existing_env}."
+      elif [[ "$INSTALL_MODE" != "fresh" ]]; then
+        log_warn "Existing credentials in ${existing_env} for '${DB_USER}@${DB_NAME}' could not connect over 127.0.0.1."
+        if ! confirm_yes_no "Rotate password for PostgreSQL role '${DB_USER}' and update ${existing_env}?" "N"; then
+          log_err "Preserving existing ${existing_env} untouched. Fix PostgreSQL authentication or credentials before retrying."
+          exit 1
+        fi
       fi
     fi
   fi
@@ -557,17 +563,26 @@ setup_postgresql_database() {
   fi
 
   local role_exists
-  role_exists="$(cd /tmp && sudo -u postgres psql -v ON_ERROR_STOP=1 -v db_user="$DB_USER" -tAc "SELECT 1 FROM pg_roles WHERE rolname = :'db_user';" || true)"
+  role_exists="$(cd /tmp && sudo -u postgres psql -X -v ON_ERROR_STOP=1 -v db_user="$DB_USER" -tA <<'EOSQL'
+SELECT 1 FROM pg_roles WHERE rolname = :'db_user';
+EOSQL
+)"
+  if [[ "$role_exists" != "1" && -n "$role_exists" ]]; then
+    log_err "Unexpected PostgreSQL role check response: '${role_exists}'."
+    exit 1
+  fi
+
   if [[ "$role_exists" == "1" ]]; then
     log_info "Database role '${DB_USER}' already exists; preserving least-privilege attributes."
     if [[ -z "$reuse_pw" ]]; then
-      (cd /tmp && sudo -u postgres psql -v ON_ERROR_STOP=1 -v db_user="$DB_USER" -v db_pass="$DB_PASSWORD" >/dev/null <<'EOSQL'
+      (cd /tmp && sudo -u postgres psql -X -v ON_ERROR_STOP=1 -v db_user="$DB_USER" -v db_pass="$DB_PASSWORD" >/dev/null <<'EOSQL'
 SELECT format('ALTER ROLE %I WITH LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE PASSWORD %L', :'db_user', :'db_pass') \gexec
 EOSQL
 )
+      log_ok "Updated password and preserved least-privilege attributes for role '${DB_USER}'."
     fi
   else
-    (cd /tmp && sudo -u postgres psql -v ON_ERROR_STOP=1 -v db_user="$DB_USER" -v db_pass="$DB_PASSWORD" >/dev/null <<'EOSQL'
+    (cd /tmp && sudo -u postgres psql -X -v ON_ERROR_STOP=1 -v db_user="$DB_USER" -v db_pass="$DB_PASSWORD" >/dev/null <<'EOSQL'
 SELECT format('CREATE ROLE %I WITH LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE PASSWORD %L', :'db_user', :'db_pass') \gexec
 EOSQL
 )
@@ -575,18 +590,46 @@ EOSQL
   fi
 
   local db_exists
-  db_exists="$(cd /tmp && sudo -u postgres psql -v ON_ERROR_STOP=1 -v db_name="$DB_NAME" -tAc "SELECT 1 FROM pg_database WHERE datname = :'db_name';" || true)"
+  db_exists="$(cd /tmp && sudo -u postgres psql -X -v ON_ERROR_STOP=1 -v db_name="$DB_NAME" -tA <<'EOSQL'
+SELECT 1 FROM pg_database WHERE datname = :'db_name';
+EOSQL
+)"
+  if [[ "$db_exists" != "1" && -n "$db_exists" ]]; then
+    log_err "Unexpected PostgreSQL database check response: '${db_exists}'."
+    exit 1
+  fi
+
   if [[ "$db_exists" == "1" ]]; then
     log_info "PostgreSQL database '${DB_NAME}' already exists; reusing without destructive changes."
   else
-    (cd /tmp && sudo -u postgres psql -v ON_ERROR_STOP=1 -v db_name="$DB_NAME" -v db_user="$DB_USER" >/dev/null <<'EOSQL'
+    (cd /tmp && sudo -u postgres psql -X -v ON_ERROR_STOP=1 -v db_name="$DB_NAME" -v db_user="$DB_USER" >/dev/null <<'EOSQL'
 SELECT format('CREATE DATABASE %I OWNER %I ENCODING ''UTF8''', :'db_name', :'db_user') \gexec
 EOSQL
 )
     log_ok "Created PostgreSQL database '${DB_NAME}' owned by '${DB_USER}'."
   fi
 
-  (cd /tmp && sudo -u postgres psql -v ON_ERROR_STOP=1 -d "$DB_NAME" -v db_name="$DB_NAME" -v db_user="$DB_USER" >/dev/null <<'EOSQL'
+  local db_owner
+  db_owner="$(cd /tmp && sudo -u postgres psql -X -v ON_ERROR_STOP=1 -v db_name="$DB_NAME" -tA <<'EOSQL'
+SELECT pg_get_userbyid(datdba) FROM pg_database WHERE datname = :'db_name';
+EOSQL
+)"
+  if [[ "$db_owner" != "$DB_USER" ]]; then
+    log_warn "Database '${DB_NAME}' is currently owned by '${db_owner}' instead of '${DB_USER}'."
+    if confirm_yes_no "Transfer ownership of '${DB_NAME}' and schema public to '${DB_USER}'?" "Y"; then
+      (cd /tmp && sudo -u postgres psql -X -v ON_ERROR_STOP=1 -d "$DB_NAME" -v db_name="$DB_NAME" -v db_user="$DB_USER" >/dev/null <<'EOSQL'
+SELECT format('ALTER DATABASE %I OWNER TO %I', :'db_name', :'db_user') \gexec
+SELECT format('ALTER SCHEMA public OWNER TO %I', :'db_user') \gexec
+EOSQL
+)
+      log_ok "Updated database and public schema ownership to '${DB_USER}'."
+    else
+      log_err "Role '${DB_USER}' requires ownership or CREATE privileges on '${DB_NAME}' to run Drizzle migrations."
+      exit 1
+    fi
+  fi
+
+  (cd /tmp && sudo -u postgres psql -X -v ON_ERROR_STOP=1 -d "$DB_NAME" -v db_name="$DB_NAME" -v db_user="$DB_USER" >/dev/null <<'EOSQL'
 SELECT format('GRANT CONNECT, TEMP ON DATABASE %I TO %I', :'db_name', :'db_user') \gexec
 SELECT format('GRANT USAGE, CREATE ON SCHEMA public TO %I', :'db_user') \gexec
 SELECT format('GRANT ALL PRIVILEGES ON ALL TABLES IN SCHEMA public TO %I', :'db_user') \gexec
@@ -596,11 +639,13 @@ SELECT format('ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT ALL ON SEQUENCES 
 EOSQL
 )
 
-  if ! PGPASSWORD="$DB_PASSWORD" psql -h 127.0.0.1 -U "$DB_USER" -d "$DB_NAME" -tAc "SELECT current_database(), current_user;" >/dev/null 2>&1; then
-    log_err "Failed to connect to database '${DB_NAME}' as '${DB_USER}' over 127.0.0.1:5432."
+  local verified_conn
+  verified_conn="$(PGPASSWORD="$DB_PASSWORD" psql -X -v ON_ERROR_STOP=1 -h 127.0.0.1 -U "$DB_USER" -d "$DB_NAME" -tAc "SELECT current_database() || ':' || current_user || ':' || has_schema_privilege(current_user, 'public', 'CREATE')::text;")"
+  if [[ "$verified_conn" != "${DB_NAME}:${DB_USER}:t" ]]; then
+    log_err "Database connectivity/permission verification failed for '${DB_USER}@${DB_NAME}' (got '${verified_conn}')."
     exit 1
   fi
-  log_ok "Verified local PostgreSQL connection to '${DB_NAME}' as '${DB_USER}'."
+  log_ok "Verified local PostgreSQL connection, ownership, and schema permissions for '${DB_NAME}' as '${DB_USER}'."
 }
 
 # ==============================================================================
@@ -711,6 +756,15 @@ write_protected_env_file() {
   update_allow_local="$(read_env_value "$env_file" "UPDATE_ALLOW_LOCAL_MANIFEST")"
   update_allow_local="${update_allow_local:-false}"
 
+  if [[ -f "$env_file" ]]; then
+    local env_backup="${SHARED_DIR}/backups/.env.pre-${APP_VERSION}-$(date +%Y%m%d-%H%M%S)"
+    umask 077
+    cp -a "$env_file" "$env_backup"
+    chown "${SERVICE_USER}:${SERVICE_USER}" "$env_backup"
+    chmod 0600 "$env_backup"
+    log_info "Backed up existing ${env_file} to ${env_backup}."
+  fi
+
   local db_url="postgresql://${DB_USER}:${DB_PASSWORD}@127.0.0.1:5432/${DB_NAME}"
 
   umask 077
@@ -718,8 +772,9 @@ write_protected_env_file() {
 # ==============================================================================
 # NARIN E-COMMERCE — PRODUCTION ENVIRONMENT CONFIGURATION (AUTO-GENERATED)
 # Permissions must remain 0600 owned by ${SERVICE_USER}:${SERVICE_USER}
+# Note: NODE_ENV=production is supplied via systemd unit (Environment=) so Vite
+# builds do not emit .env NODE_ENV warnings.
 # ==============================================================================
-NODE_ENV=production
 HOST=${BIND_IP}
 PORT=${APP_PORT}
 APP_URL=http://${primary_url_ip}:${APP_PORT}
@@ -802,7 +857,7 @@ run_drizzle_migrations_and_import() {
   cd "$RELEASE_DIR"
 
   local verified_target
-  verified_target="$(PGPASSWORD="$DB_PASSWORD" psql -h 127.0.0.1 -U "$DB_USER" -d "$DB_NAME" -tAc "SELECT current_database() || ':' || current_user;")"
+  verified_target="$(PGPASSWORD="$DB_PASSWORD" psql -X -v ON_ERROR_STOP=1 -h 127.0.0.1 -U "$DB_USER" -d "$DB_NAME" -tAc "SELECT current_database() || ':' || current_user;")"
   if [[ "$verified_target" != "${DB_NAME}:${DB_USER}" ]]; then
     log_err "Target PostgreSQL database verification mismatch (got '${verified_target}', expected '${DB_NAME}:${DB_USER}')."
     exit 1
@@ -814,29 +869,45 @@ run_drizzle_migrations_and_import() {
   log_ok "Drizzle PostgreSQL migrations applied."
 
   local existing_cat_count
-  existing_cat_count="$(PGPASSWORD="$DB_PASSWORD" psql -h 127.0.0.1 -U "$DB_USER" -d "$DB_NAME" -tAc "SELECT COUNT(*) FROM categories;" 2>/dev/null || echo "0")"
+  existing_cat_count="$(PGPASSWORD="$DB_PASSWORD" psql -X -v ON_ERROR_STOP=1 -h 127.0.0.1 -U "$DB_USER" -d "$DB_NAME" -tAc "SELECT COUNT(*) FROM categories;" | xargs)"
 
+  local seeded_or_imported=0
   if [[ -f "${SHARED_DIR}/data/store.json" ]]; then
     echo ""
     log_info "Found existing store data file: ${SHARED_DIR}/data/store.json"
     log_info "PostgreSQL currently has ${existing_cat_count} categories."
     if confirm_yes_no "Create a timestamped backup of data/store.json and import records idempotently into PostgreSQL?" "Y"; then
       sudo -u "$SERVICE_USER" -H npm run db:migrate-json
+      seeded_or_imported=1
       log_ok "Timestamped backup created and data/store.json imported & verified in PostgreSQL."
     else
       log_warn "Skipped importing data/store.json."
       if [[ "$existing_cat_count" -eq 0 ]] && confirm_yes_no "Database catalog is empty. Run initial baseline seed (npm run db:seed)?" "Y"; then
         sudo -u "$SERVICE_USER" -H npm run db:seed
+        seeded_or_imported=1
         log_ok "Initial baseline seed completed."
       fi
     fi
   elif [[ "$existing_cat_count" -eq 0 ]]; then
     if confirm_yes_no "No data/store.json found and database is empty. Seed initial storefront catalog (npm run db:seed)?" "Y"; then
       sudo -u "$SERVICE_USER" -H npm run db:seed
+      seeded_or_imported=1
       log_ok "Initial baseline seed completed."
     fi
   else
     log_info "Database already contains catalog records (${existing_cat_count} categories); preserving existing data."
+  fi
+
+  if [[ "$seeded_or_imported" -eq 1 ]]; then
+    local post_seed_summary
+    post_seed_summary="$(PGPASSWORD="$DB_PASSWORD" psql -X -v ON_ERROR_STOP=1 -h 127.0.0.1 -U "$DB_USER" -d "$DB_NAME" -tAc "SELECT (SELECT COUNT(*) FROM categories) || ':' || (SELECT COUNT(*) FROM products) || ':' || (SELECT COUNT(*) FROM virtual_fitting_assets) || ':' || (SELECT COUNT(*) FROM virtual_avatars);")"
+    local c_cnt p_cnt vfa_cnt vfav_cnt
+    IFS=':' read -r c_cnt p_cnt vfa_cnt vfav_cnt <<< "$post_seed_summary"
+    if [[ "${c_cnt:-0}" -lt 1 || "${p_cnt:-0}" -lt 1 || "${vfa_cnt:-0}" -lt 1 || "${vfav_cnt:-0}" -lt 1 ]]; then
+      log_err "Post-seed verification failed (categories=${c_cnt:-0}, products=${p_cnt:-0}, 3d_assets=${vfa_cnt:-0}, avatars=${vfav_cnt:-0})."
+      exit 1
+    fi
+    log_ok "Verified PostgreSQL catalog & 3D assets (categories=${c_cnt}, products=${p_cnt}, 3d_assets=${vfa_cnt}, avatars=${vfav_cnt})."
   fi
 }
 
