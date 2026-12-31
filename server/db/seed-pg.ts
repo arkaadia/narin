@@ -797,7 +797,22 @@ export async function importDatasetToPostgres(
   };
 }
 
-if (import.meta.url === `file://${process.argv[1]}`) {
+function isSeedDirectExecution(metaUrl: string): boolean {
+  const entryArg = process.argv[1];
+  if (!entryArg) return false;
+  const resolveReal = (p: string) => {
+    const abs = path.resolve(p);
+    try {
+      return fs.realpathSync(abs);
+    } catch {
+      return abs;
+    }
+  };
+  const currentPath = resolveReal(decodeURIComponent(new URL(metaUrl).pathname));
+  return currentPath === resolveReal(entryArg);
+}
+
+if (isSeedDirectExecution(import.meta.url)) {
   const mode = process.argv.includes('--from-json') ? 'json' : 'seed';
   const jsonPath = path.resolve(process.cwd(), 'data', 'store.json');
   const useJson = mode === 'json' && fs.existsSync(jsonPath);

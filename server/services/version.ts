@@ -5,11 +5,11 @@ import type { InstalledVersionInfo, ReleaseChannel, VersionMetadata } from '../.
 const DEFAULT_VERSION_METADATA: VersionMetadata = {
   appName: 'Narin',
   appNameFa: 'نارین',
-  version: '1.3.1',
-  releaseDate: '2026-12-14',
+  version: '1.3.2',
+  releaseDate: '2026-12-31',
   releaseChannel: 'stable',
   minSupportedUpdateVersion: '1.0.0',
-  releaseId: 'narin-1.3.1-20261214',
+  releaseId: 'narin-1.3.2-20261231',
   dbSchemaVersion: '0003',
 };
 

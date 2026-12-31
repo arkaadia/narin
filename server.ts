@@ -5,7 +5,6 @@ import { fileURLToPath } from 'node:url';
 import dotenv from 'dotenv';
 import express, { type NextFunction, type Request, type Response } from 'express';
 import { and, desc, eq, sql } from 'drizzle-orm';
-import { createServer as createViteServer } from 'vite';
 import type {
   Category,
   Coupon,
@@ -15,7 +14,7 @@ import type {
   Product,
   StoreSettings,
 } from './src/types/ecommerce.ts';
-import { checkPostgresHealth, getDb, isPostgresConfigured } from './server/db/pool.ts';
+import { checkPostgresHealth, closePool, getDb, isPostgresConfigured } from './server/db/pool.ts';
 import * as schema from './server/db/schema.ts';
 import { loadStore, withTransaction } from './server/db/store.ts';
 import {
@@ -2236,17 +2235,44 @@ export async function createApp(options?: { rootDir?: string; updaterHooks?: Upd
   return { app, usePostgres, updater };
 }
 
+function resolveRealPathSafe(targetPath: string): string {
+  const absolute = path.resolve(targetPath);
+  try {
+    return fs.realpathSync(absolute);
+  } catch {
+    return absolute;
+  }
+}
+
+function isDirectExecution(metaUrl: string): boolean {
+  const entryArg = process.argv[1];
+  if (!entryArg) return false;
+  return resolveRealPathSafe(fileURLToPath(metaUrl)) === resolveRealPathSafe(entryArg);
+}
+
 async function startServer() {
+  const ver = getInstalledVersionInfo();
+  const scriptDir = path.dirname(resolveRealPathSafe(fileURLToPath(import.meta.url)));
+  console.log(
+    `[NARIN BOOT] Starting Narin v${ver.version} (NODE_ENV=${process.env.NODE_ENV || 'development'}, host=${HOST}, port=${PORT}, cwd=${process.cwd()}, entryDir=${scriptDir})`,
+  );
+
   const { app } = await createApp();
 
   if (!IS_PROD) {
+    const { createServer: createViteServer } = await import('vite');
     const vite = await createViteServer({
       server: { middlewareMode: true },
       appType: 'spa',
     });
     app.use(vite.middlewares);
   } else {
-    const distDir = path.resolve(process.cwd(), 'dist');
+    const cwdDistDir = path.resolve(process.cwd(), 'dist');
+    const scriptDistDir = path.resolve(scriptDir, 'dist');
+    const distDir = fs.existsSync(path.join(cwdDistDir, 'index.html')) ? cwdDistDir : scriptDistDir;
+    if (!fs.existsSync(path.join(distDir, 'index.html'))) {
+      console.warn(`[NARIN BOOT] Warning: dist/index.html not found at ${cwdDistDir} or ${scriptDistDir}.`);
+    }
     app.use(express.static(distDir));
     app.get('*', (_req, res) => {
       const indexFile = path.join(distDir, 'index.html');
@@ -2255,13 +2281,47 @@ async function startServer() {
     });
   }
 
-  app.listen(PORT, HOST, () => {
+  const server = app.listen(PORT, HOST, () => {
     console.log(`Narin Boutique server running on http://${HOST}:${PORT}`);
   });
+
+  server.on('error', async (err) => {
+    console.error('[NARIN FATAL] HTTP server failed to bind or encountered a fatal error:', err);
+    await closePool().catch(() => {});
+    process.exit(1);
+  });
+
+  let shuttingDown = false;
+  const shutdown = (signal: NodeJS.Signals) => {
+    if (shuttingDown) return;
+    shuttingDown = true;
+    console.log(`[NARIN SHUTDOWN] Received ${signal}, closing HTTP server and database pool...`);
+    const forceTimer = setTimeout(() => {
+      console.error('[NARIN SHUTDOWN] Forced exit after timeout.');
+      process.exit(1);
+    }, 10_000);
+    forceTimer.unref();
+
+    server.close(async (closeErr) => {
+      if (closeErr) {
+        console.error('[NARIN SHUTDOWN] Error while closing HTTP server:', closeErr);
+      }
+      await closePool().catch((poolErr) => {
+        console.error('[NARIN SHUTDOWN] Error while closing PostgreSQL pool:', poolErr);
+      });
+      clearTimeout(forceTimer);
+      process.exit(closeErr ? 1 : 0);
+    });
+  };
+
+  process.on('SIGTERM', () => shutdown('SIGTERM'));
+  process.on('SIGINT', () => shutdown('SIGINT'));
 }
 
-const currentFilePath = fileURLToPath(import.meta.url);
-const entryArgPath = process.argv[1] ? path.resolve(process.argv[1]) : '';
-if (entryArgPath && currentFilePath === entryArgPath) {
-  startServer();
+if (isDirectExecution(import.meta.url)) {
+  startServer().catch(async (err) => {
+    console.error('[NARIN FATAL] Unhandled server startup failure:', err);
+    await closePool().catch(() => {});
+    process.exit(1);
+  });
 }

@@ -34,7 +34,7 @@ read_package_version() {
   elif [[ -f "${src_dir}/package.json" ]]; then
     grep -E '"version"' "${src_dir}/package.json" | head -n1 | sed -E 's/.*"version"[[:space:]]*:[[:space:]]*"([^"]+)".*/\1/'
   else
-    echo "1.1.0"
+    echo "1.3.2"
   fi
 }
 
@@ -640,9 +640,9 @@ EOSQL
 )
 
   local verified_conn
-  verified_conn="$(PGPASSWORD="$DB_PASSWORD" psql -X -v ON_ERROR_STOP=1 -h 127.0.0.1 -U "$DB_USER" -d "$DB_NAME" -tAc "SELECT current_database() || ':' || current_user || ':' || has_schema_privilege(current_user, 'public', 'CREATE')::text;")"
-  if [[ "$verified_conn" != "${DB_NAME}:${DB_USER}:t" ]]; then
-    log_err "Database connectivity/permission verification failed for '${DB_USER}@${DB_NAME}' (got '${verified_conn}')."
+  verified_conn="$(PGPASSWORD="$DB_PASSWORD" psql -X -v ON_ERROR_STOP=1 -h 127.0.0.1 -U "$DB_USER" -d "$DB_NAME" -tAc "SELECT current_database() || ':' || current_user || ':' || CASE WHEN has_schema_privilege(current_user, 'public', 'CREATE') THEN 'true' ELSE 'false' END;" | xargs)"
+  if [[ "$verified_conn" != "${DB_NAME}:${DB_USER}:true" ]]; then
+    log_err "Database connectivity/permission verification failed for '${DB_USER}@${DB_NAME}' (got '${verified_conn}', expected '${DB_NAME}:${DB_USER}:true')."
     exit 1
   fi
   log_ok "Verified local PostgreSQL connection, ownership, and schema permissions for '${DB_NAME}' as '${DB_USER}'."
@@ -687,9 +687,21 @@ prepare_versioned_layout_and_stage() {
     log_ok "Migrated legacy configuration and data safely into ${SHARED_DIR} (backup at ${legacy_backup})."
   fi
 
-  # Stage new release into /opt/narin/releases/<version>
-  if [[ -d "$RELEASE_DIR" ]]; then
-    log_info "Refreshing release directory ${RELEASE_DIR}..."
+  # Never delete the currently active release directory while current symlink points to it.
+  local active_target=""
+  if [[ -L "$CURRENT_LINK" ]]; then
+    active_target="$(readlink -f "$CURRENT_LINK" 2>/dev/null || true)"
+  fi
+  local desired_release_real=""
+  desired_release_real="$(readlink -m "$RELEASE_DIR" 2>/dev/null || echo "$RELEASE_DIR")"
+
+  if [[ -n "$active_target" && "$active_target" == "$desired_release_real" ]]; then
+    local stage_suffix
+    stage_suffix="$(date +%Y%m%d-%H%M%S)"
+    RELEASE_DIR="${RELEASES_DIR}/${APP_VERSION}-${stage_suffix}"
+    log_info "Active symlink currently points to v${APP_VERSION}; staging side-by-side at ${RELEASE_DIR} to preserve rollback target."
+  elif [[ -d "$RELEASE_DIR" ]]; then
+    log_info "Refreshing inactive release directory ${RELEASE_DIR}..."
     rm -rf "$RELEASE_DIR"
   fi
   mkdir -p "$RELEASE_DIR"
@@ -815,6 +827,19 @@ UPDATE_RELEASE_CHANNEL=${update_channel}
 UPDATE_TRUSTED_HOSTS=${update_hosts}
 UPDATE_ALLOW_LOCAL_MANIFEST=${update_allow_local}
 EOF
+  if [[ -f "$env_file" ]]; then
+    local extra_env_lines=""
+    extra_env_lines="$(grep -E '^[A-Za-z_][A-Za-z0-9_]*=' "$env_file" \
+      | grep -Ev '^(NODE_ENV|HOST|PORT|APP_URL|COOKIE_SECURE|NARIN_INSTALL_ROOT|NARIN_SERVICE_NAME|DATABASE_URL|PGHOST|PGPORT|PGUSER|PGPASSWORD|PGDATABASE|PGSSL|ALLOW_LEGACY_JSON_PREVIEW|SESSION_SECRET|ADMIN_PASSCODE|ZARINPAL_MERCHANT_ID|ZARINPAL_SANDBOX|SNAPP_PAY_CLIENT_ID|SNAPP_PAY_CLIENT_SECRET|DIGIPAY_API_KEY|KAVENEGAR_API_KEY|KAVENEGAR_OTP_TEMPLATE|POST_API_KEY|TIPAX_API_KEY|UPDATE_MANIFEST_URL|UPDATE_RELEASE_CHANNEL|UPDATE_TRUSTED_HOSTS|UPDATE_ALLOW_LOCAL_MANIFEST)=' || true)"
+    if [[ -n "$extra_env_lines" ]]; then
+      {
+        echo ""
+        echo "# Preserved custom environment overrides"
+        printf "%s\n" "$extra_env_lines"
+      } >> "${env_file}.tmp"
+    fi
+  fi
+
   mv "${env_file}.tmp" "$env_file"
   chown "${SERVICE_USER}:${SERVICE_USER}" "$env_file"
   chmod 0600 "$env_file"
@@ -827,14 +852,14 @@ install_dependencies_and_build() {
   cd "$RELEASE_DIR"
 
   if [[ -f "${RELEASE_DIR}/package-lock.json" ]]; then
-    log_info "Installing dependencies using package-lock.json (npm ci)..."
-    sudo -u "$SERVICE_USER" -H npm ci --no-audit --no-fund
+    log_info "Installing dependencies reproducibly using package-lock.json (npm ci --include=dev)..."
+    sudo -u "$SERVICE_USER" -H env -u NODE_ENV npm ci --include=dev --no-audit --no-fund
   elif [[ -f "${RELEASE_DIR}/bun.lock" ]] && command -v bun >/dev/null 2>&1; then
     log_info "Installing dependencies using bun.lock (bun install --frozen-lockfile)..."
-    sudo -u "$SERVICE_USER" -H bun install --frozen-lockfile
+    sudo -u "$SERVICE_USER" -H env -u NODE_ENV bun install --frozen-lockfile
   else
-    log_info "Installing project dependencies via npm install..."
-    sudo -u "$SERVICE_USER" -H npm install --no-audit --no-fund
+    log_warn "No package-lock.json found; falling back to npm install --include=dev."
+    sudo -u "$SERVICE_USER" -H env -u NODE_ENV npm install --include=dev --no-audit --no-fund
   fi
 
   if [[ ! -x "${RELEASE_DIR}/node_modules/.bin/tsx" ]]; then
@@ -842,14 +867,21 @@ install_dependencies_and_build() {
     exit 1
   fi
 
+  log_info "Verifying critical runtime and build packages as '${SERVICE_USER}'..."
+  sudo -u "$SERVICE_USER" -H node --input-type=module -e "
+    for (const pkg of ['express', 'pg', 'drizzle-orm', 'dotenv', 'vite', 'rolldown']) {
+      await import(pkg);
+    }
+  "
+
   log_info "Building production frontend (npm run build)..."
-  sudo -u "$SERVICE_USER" -H npm run build
+  sudo -u "$SERVICE_USER" -H env -u NODE_ENV npm run build
 
   if [[ ! -f "${RELEASE_DIR}/dist/index.html" ]]; then
     log_err "Frontend build completed without producing ${RELEASE_DIR}/dist/index.html."
     exit 1
   fi
-  log_ok "Dependencies installed and production frontend built at ${RELEASE_DIR}/dist."
+  log_ok "Dependencies verified and production frontend built at ${RELEASE_DIR}/dist."
 }
 
 run_drizzle_migrations_and_import() {
@@ -857,7 +889,7 @@ run_drizzle_migrations_and_import() {
   cd "$RELEASE_DIR"
 
   local verified_target
-  verified_target="$(PGPASSWORD="$DB_PASSWORD" psql -X -v ON_ERROR_STOP=1 -h 127.0.0.1 -U "$DB_USER" -d "$DB_NAME" -tAc "SELECT current_database() || ':' || current_user;")"
+  verified_target="$(PGPASSWORD="$DB_PASSWORD" psql -X -v ON_ERROR_STOP=1 -h 127.0.0.1 -U "$DB_USER" -d "$DB_NAME" -tAc "SELECT current_database() || ':' || current_user;" | xargs)"
   if [[ "$verified_target" != "${DB_NAME}:${DB_USER}" ]]; then
     log_err "Target PostgreSQL database verification mismatch (got '${verified_target}', expected '${DB_NAME}:${DB_USER}')."
     exit 1
@@ -900,7 +932,7 @@ run_drizzle_migrations_and_import() {
 
   if [[ "$seeded_or_imported" -eq 1 ]]; then
     local post_seed_summary
-    post_seed_summary="$(PGPASSWORD="$DB_PASSWORD" psql -X -v ON_ERROR_STOP=1 -h 127.0.0.1 -U "$DB_USER" -d "$DB_NAME" -tAc "SELECT (SELECT COUNT(*) FROM categories) || ':' || (SELECT COUNT(*) FROM products) || ':' || (SELECT COUNT(*) FROM virtual_fitting_assets) || ':' || (SELECT COUNT(*) FROM virtual_avatars);")"
+    post_seed_summary="$(PGPASSWORD="$DB_PASSWORD" psql -X -v ON_ERROR_STOP=1 -h 127.0.0.1 -U "$DB_USER" -d "$DB_NAME" -tAc "SELECT (SELECT COUNT(*) FROM categories) || ':' || (SELECT COUNT(*) FROM products) || ':' || (SELECT COUNT(*) FROM virtual_fitting_assets) || ':' || (SELECT COUNT(*) FROM virtual_avatars);" | xargs)"
     local c_cnt p_cnt vfa_cnt vfav_cnt
     IFS=':' read -r c_cnt p_cnt vfa_cnt vfav_cnt <<< "$post_seed_summary"
     if [[ "${c_cnt:-0}" -lt 1 || "${p_cnt:-0}" -lt 1 || "${vfa_cnt:-0}" -lt 1 || "${vfav_cnt:-0}" -lt 1 ]]; then
@@ -935,22 +967,35 @@ EOF
 # ==============================================================================
 install_systemd_service() {
   CURRENT_STEP="Atomic release switch & systemd service (${SERVICE_NAME}.service)"
+  local previous_target=""
+  if [[ -L "$CURRENT_LINK" ]]; then
+    previous_target="$(readlink -f "$CURRENT_LINK" 2>/dev/null || true)"
+  fi
+
+  local unit_file="/etc/systemd/system/${SERVICE_NAME}.service"
+  local unit_backup=""
+  if [[ -f "$unit_file" ]]; then
+    unit_backup="${SHARED_DIR}/backups/${SERVICE_NAME}.service.pre-${APP_VERSION}-$(date +%Y%m%d-%H%M%S)"
+    cp -a "$unit_file" "$unit_backup"
+  fi
+
   local tmp_link="${INSTALL_DIR}/.current-tmp-$$"
   ln -sfn "$RELEASE_DIR" "$tmp_link"
   mv -Tf "$tmp_link" "$CURRENT_LINK"
   chown -h "${SERVICE_USER}:${SERVICE_USER}" "$CURRENT_LINK"
   log_ok "Switched active release symlink ${CURRENT_LINK} -> ${RELEASE_DIR}."
 
-  local unit_file="/etc/systemd/system/${SERVICE_NAME}.service"
   local node_bin_dir
   node_bin_dir="$(dirname "$(command -v node)")"
 
-  cat > "$unit_file" <<EOF
+  cat > "${unit_file}.tmp" <<EOF
 [Unit]
 Description=Narin E-Commerce Boutique Server (Node.js + Express + PostgreSQL 16)
 After=network-online.target postgresql.service
 Wants=network-online.target
 Requires=postgresql.service
+StartLimitIntervalSec=120
+StartLimitBurst=5
 
 [Service]
 Type=simple
@@ -961,10 +1006,10 @@ EnvironmentFile=${SHARED_DIR}/.env
 Environment=NODE_ENV=production
 Environment=PATH=${node_bin_dir}:/usr/local/bin:/usr/bin:/bin
 ExecStart=${CURRENT_LINK}/node_modules/.bin/tsx ${CURRENT_LINK}/server.ts
-Restart=always
+Restart=on-failure
 RestartSec=5
-StartLimitIntervalSec=60
-StartLimitBurst=5
+TimeoutStopSec=20
+KillSignal=SIGTERM
 StandardOutput=journal
 StandardError=journal
 SyslogIdentifier=${SERVICE_NAME}
@@ -976,7 +1021,29 @@ ReadWritePaths=${INSTALL_DIR}
 WantedBy=multi-user.target
 EOF
 
-  chmod 0644 "$unit_file"
+  chmod 0644 "${unit_file}.tmp"
+  mv "${unit_file}.tmp" "$unit_file"
+
+  if command -v systemd-analyze >/dev/null 2>&1; then
+    local sa_output
+    sa_output="$(systemd-analyze verify "$unit_file" 2>&1 || true)"
+    if echo "$sa_output" | grep -qiE "Unknown key name|Invalid value|Failed to parse"; then
+      log_err "systemd unit verification flagged directive error:"
+      printf "%s\n" "$sa_output" >&2
+      if [[ -n "$unit_backup" && -f "$unit_backup" ]]; then
+        cp -a "$unit_backup" "$unit_file"
+      fi
+      if [[ -n "$previous_target" && -d "$previous_target" ]]; then
+        local rb_link="${INSTALL_DIR}/.current-rb-$$"
+        ln -sfn "$previous_target" "$rb_link"
+        mv -Tf "$rb_link" "$CURRENT_LINK"
+        chown -h "${SERVICE_USER}:${SERVICE_USER}" "$CURRENT_LINK"
+      fi
+      exit 1
+    fi
+    log_ok "Validated systemd unit syntax with systemd-analyze verify."
+  fi
+
   systemctl daemon-reload
   systemctl enable "${SERVICE_NAME}.service"
   systemctl restart "${SERVICE_NAME}.service"
@@ -989,13 +1056,23 @@ EOF
   log_info "Waiting for ${SERVICE_NAME}.service health check at http://${health_host}:${APP_PORT}/api/health ..."
   local ok=0
   local health_json=""
-  for _ in $(seq 1 20); do
+  local initial_pid=""
+  local stable_pid=""
+  for _ in $(seq 1 30); do
     if systemctl is-active --quiet "${SERVICE_NAME}.service"; then
+      initial_pid="$(systemctl show -p MainPID --value "${SERVICE_NAME}.service" 2>/dev/null | xargs || true)"
       health_json="$(curl -fsS --max-time 2 "http://${health_host}:${APP_PORT}/api/health" 2>/dev/null || true)"
       if echo "$health_json" | grep -q '"postgresConnected":true' && echo "$health_json" | grep -q '"mode":"postgresql_drizzle"'; then
-        if curl -fsS --max-time 2 "http://${health_host}:${APP_PORT}/" >/dev/null 2>&1; then
-          ok=1
-          break
+        if curl -fsS --max-time 2 "http://${health_host}:${APP_PORT}/" >/dev/null 2>&1 \
+          && curl -fsS --max-time 2 "http://${health_host}:${APP_PORT}/api/auth/session" >/dev/null 2>&1; then
+          sleep 2
+          if systemctl is-active --quiet "${SERVICE_NAME}.service"; then
+            stable_pid="$(systemctl show -p MainPID --value "${SERVICE_NAME}.service" 2>/dev/null | xargs || true)"
+            if [[ -n "$initial_pid" && "$initial_pid" != "0" && "$initial_pid" == "$stable_pid" ]]; then
+              ok=1
+              break
+            fi
+          fi
         fi
       fi
     fi
@@ -1003,15 +1080,33 @@ EOF
   done
 
   if [[ "$ok" -ne 1 ]]; then
-    log_err "${SERVICE_NAME}.service failed health verification!"
+    log_err "${SERVICE_NAME}.service failed health or process stability verification!"
     echo "--- systemctl status ${SERVICE_NAME} ---" >&2
     systemctl status "${SERVICE_NAME}" --no-pager >&2 || true
-    echo "--- journalctl -u ${SERVICE_NAME} (last 40 lines) ---" >&2
-    journalctl -u "${SERVICE_NAME}" -n 40 --no-pager >&2 || true
+    echo "--- journalctl -u ${SERVICE_NAME} (last 60 lines) ---" >&2
+    journalctl -u "${SERVICE_NAME}" -n 60 --no-pager >&2 || true
+
+    if [[ -n "$previous_target" && -d "$previous_target" && "$previous_target" != "$RELEASE_DIR" ]]; then
+      log_warn "Rolling back active symlink ${CURRENT_LINK} -> ${previous_target} (database, .env, uploads, and backups untouched)..."
+      local rb_link="${INSTALL_DIR}/.current-rb-$$"
+      ln -sfn "$previous_target" "$rb_link"
+      mv -Tf "$rb_link" "$CURRENT_LINK"
+      chown -h "${SERVICE_USER}:${SERVICE_USER}" "$CURRENT_LINK"
+      if [[ -n "$unit_backup" && -f "$unit_backup" ]]; then
+        cp -a "$unit_backup" "$unit_file"
+      fi
+      systemctl daemon-reload || true
+      systemctl restart "${SERVICE_NAME}.service" || true
+      if systemctl is-active --quiet "${SERVICE_NAME}.service"; then
+        log_warn "Rollback completed: ${SERVICE_NAME}.service restarted on previous release ${previous_target}."
+      else
+        log_err "Rollback restarted ${SERVICE_NAME}.service, but it is still not active. Check journalctl above."
+      fi
+    fi
     exit 1
   fi
 
-  log_ok "${SERVICE_NAME}.service (v${APP_VERSION}) is active and verified with PostgreSQL 16."
+  log_ok "${SERVICE_NAME}.service (v${APP_VERSION}, MainPID=${stable_pid}) is active, stable, and verified with PostgreSQL 16."
 }
 
 # ==============================================================================

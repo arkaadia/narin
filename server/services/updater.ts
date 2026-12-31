@@ -758,19 +758,52 @@ export class NarinUpdaterService {
 
   private async defaultInstallDepsAndBuild(releaseDir: string, sharedDir: string): Promise<void> {
     ensureSharedRuntimeSymlinks(releaseDir, sharedDir);
+    const buildEnv: NodeJS.ProcessEnv = { ...process.env };
+    delete buildEnv.NODE_ENV;
+
     const hasLock = fs.existsSync(path.join(releaseDir, 'package-lock.json'));
     if (hasLock) {
-      await execFileAsync('npm', ['ci', '--no-audit', '--no-fund'], { cwd: releaseDir, maxBuffer: 16 * 1024 * 1024 });
+      await execFileAsync('npm', ['ci', '--include=dev', '--no-audit', '--no-fund'], {
+        cwd: releaseDir,
+        env: buildEnv,
+        maxBuffer: 16 * 1024 * 1024,
+      });
     } else if (fs.existsSync(path.join(releaseDir, 'bun.lock'))) {
       try {
-        await execFileAsync('bun', ['install', '--frozen-lockfile'], { cwd: releaseDir, maxBuffer: 16 * 1024 * 1024 });
+        await execFileAsync('bun', ['install', '--frozen-lockfile'], {
+          cwd: releaseDir,
+          env: buildEnv,
+          maxBuffer: 16 * 1024 * 1024,
+        });
       } catch {
-        await execFileAsync('npm', ['install', '--no-audit', '--no-fund'], { cwd: releaseDir, maxBuffer: 16 * 1024 * 1024 });
+        await execFileAsync('npm', ['install', '--include=dev', '--no-audit', '--no-fund'], {
+          cwd: releaseDir,
+          env: buildEnv,
+          maxBuffer: 16 * 1024 * 1024,
+        });
       }
     } else {
-      await execFileAsync('npm', ['install', '--no-audit', '--no-fund'], { cwd: releaseDir, maxBuffer: 16 * 1024 * 1024 });
+      await execFileAsync('npm', ['install', '--include=dev', '--no-audit', '--no-fund'], {
+        cwd: releaseDir,
+        env: buildEnv,
+        maxBuffer: 16 * 1024 * 1024,
+      });
     }
-    await execFileAsync('npm', ['run', 'build'], { cwd: releaseDir, maxBuffer: 16 * 1024 * 1024 });
+
+    const tsxBin = path.join(releaseDir, 'node_modules', '.bin', 'tsx');
+    if (!fs.existsSync(tsxBin)) {
+      throw new Error('باینری اجرایی tsx پس از نصب وابستگی‌ها یافت نشد.');
+    }
+
+    await execFileAsync('npm', ['run', 'build'], {
+      cwd: releaseDir,
+      env: buildEnv,
+      maxBuffer: 16 * 1024 * 1024,
+    });
+
+    if (!fs.existsSync(path.join(releaseDir, 'dist', 'index.html'))) {
+      throw new Error('خروجی ساخت فرانت‌اند (dist/index.html) پس از npm run build ایجاد نشد.');
+    }
   }
 
   private async defaultRunMigrations(releaseDir: string): Promise<void> {
@@ -793,6 +826,20 @@ export class NarinUpdaterService {
     const healthResp = await fetch(`${baseUrl}/api/health`, { signal: AbortSignal.timeout(8000) });
     if (!healthResp.ok) {
       return { ok: false, detail: `بررسی سلامت HTTP ${healthResp.status} برگرداند.` };
+    }
+    let healthJson: { postgresConnected?: boolean; mode?: string; postgresError?: string | null } = {};
+    try {
+      healthJson = (await healthResp.json()) as typeof healthJson;
+    } catch {
+      return { ok: false, detail: 'پاسخ مسیر /api/health JSON معتبر نیست.' };
+    }
+    if (this.persistence.isPostgres()) {
+      if (healthJson.postgresConnected !== true || healthJson.mode !== 'postgresql_drizzle') {
+        return {
+          ok: false,
+          detail: `اتصال PostgreSQL در بررسی سلامت تأیید نشد (mode=${String(healthJson.mode)}, connected=${String(healthJson.postgresConnected)}, error=${String(healthJson.postgresError || '')}).`,
+        };
+      }
     }
     const homeResp = await fetch(`${baseUrl}/`, { signal: AbortSignal.timeout(8000) });
     if (!homeResp.ok) {

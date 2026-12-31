@@ -1,9 +1,9 @@
 # Narin Version & Release Metadata
 
 - **Application**: Narin (نارین)
-- **Current Version**: `1.3.1`
-- **Release ID**: `narin-1.3.1-20261214`
-- **Release Date**: `2026-12-14`
+- **Current Version**: `1.3.2`
+- **Release ID**: `narin-1.3.2-20261231`
+- **Release Date**: `2026-12-31`
 - **Release Channel**: `stable`
 - **Minimum Supported Update Version**: `1.0.0`
 - **Database Schema Version (Drizzle)**: `0003`

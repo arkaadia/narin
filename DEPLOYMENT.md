@@ -8,8 +8,8 @@ This guide covers hardening, reverse-proxy TLS termination, payment/SMS configur
 
 - Native **Ubuntu Server 24.04 LTS** (no Docker/Compose)
 - Dedicated **PostgreSQL 16** running locally on `127.0.0.1:5432`
-- Installed via `sudo bash install.sh` into `/opt/narin/{releases/<version>,current,shared}`
-- Running under `narin.service` (`User=narin`, `NODE_ENV=production`, `ALLOW_LEGACY_JSON_PREVIEW=false`)
+- Installed via `sudo bash install.sh` into `/opt/narin/{releases/<version>,current,shared}` with reproducible `npm ci --include=dev` from `package-lock.json`, side-by-side staging, and automatic symlink/unit rollback on health-check failure
+- Running under `narin.service` (`User=narin`, `NODE_ENV=production`, `ALLOW_LEGACY_JSON_PREVIEW=false`, `StartLimitIntervalSec`/`StartLimitBurst` under `[Unit]`)
 
 ---
 

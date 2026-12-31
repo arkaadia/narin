@@ -4,7 +4,19 @@ All notable releases, security improvements, database migrations, and operationa
 
 ---
 
-## [Unreleased]
+## [1.3.2] - 2026-12-31 (stable)
+
+### Release Metadata
+- **Release ID**: `narin-1.3.2-20261231`
+- **Database Schema Version**: `0003` (`drizzle/0003_silent_mentallo.sql`)
+- **Minimum Compatible Version**: `1.0.0`
+
+### Fixed
+- **Symlinked Entry-Point Exit Loop (`server.ts`, `server/db/migrate.ts`, `server/db/seed-pg.ts`, `scripts/generate-3d-assets.ts`)**: Replaced symlink-unaware `import.meta.url` vs `process.argv[1]` checks with `fs.realpathSync` resolution. Previously, systemd's `ExecStart=/opt/narin/current/node_modules/.bin/tsx /opt/narin/current/server.ts` failed the equality check when `/opt/narin/current` was a symlink, causing `startServer()` to never execute and the process to exit immediately with `0/SUCCESS` in a restart loop.
+- **Unconditional Vite Runtime Import in Production (`server.ts`)**: Moved `createViteServer` from a top-level static `import` to a dynamic `await import('vite')` inside `if (!IS_PROD)`, ensuring production startups never import `vite` or `rolldown` at runtime.
+- **Graceful Shutdown & Startup Diagnostics (`server.ts`)**: Added `startServer().catch(...)` fatal exit handling, HTTP `server.on('error')` handling, `SIGTERM`/`SIGINT` graceful shutdown (`server.close()` + `closePool()`), reliable `dist/` lookup fallback, and a concise boot banner (`version`, `NODE_ENV`, `HOST`, `PORT`, `cwd`, `entryDir`).
+- **Reproducible Dependency Resolution (`package.json`, `package-lock.json`)**: Moved `tsx` from `devDependencies` to `dependencies`, removed unused root `esbuild@^0.25.0` (which caused an `npm ERESOLVE` peerOptional conflict with `vite@8.4.1`), and generated/committed `package-lock.json` verified with `npm ci --include=dev --no-audit --no-fund --dry-run`.
+- **PostgreSQL Privilege Check & Safe Deployment Rollback (`install.sh`, `server/services/updater.ts`)**: Replaced `has_schema_privilege(...)::text` comparison against `:t` with explicit `CASE WHEN ... THEN 'true' ELSE 'false' END` checked against `:true` (trimmed via `xargs`); moved `StartLimitIntervalSec=120` and `StartLimitBurst=5` from `[Service]` into `[Unit]` with `Restart=on-failure`, `TimeoutStopSec=20`, and `KillSignal=SIGTERM`; added side-by-side staging when re-deploying the active version, custom `.env` override preservation, `env -u NODE_ENV npm ci --include=dev` + runtime module resolution verification (`express`, `pg`, `drizzle-orm`, `dotenv`, `vite`, `rolldown`), `systemd-analyze verify` check, `MainPID` stability check, and automatic `current` symlink + unit rollback on failed health verification without touching PostgreSQL, `.env`, uploads, data, or backups. Also updated `updater.ts` to verify `/api/health` JSON (`postgresConnected === true` and `mode === 'postgresql_drizzle'`) in PostgreSQL mode.
 
 ### Changed
 - **Storefront Brand Logo & Naming**: Updated the main header logo, footer branding, loading screen, breadcrumbs, and seed `storeNameFa` to **«لباس زیر زنانه نارین»**.

@@ -1838,8 +1838,18 @@ export function ensureDefault3dAssets(rootDir = process.cwd()) {
   return report;
 }
 
-const isEntry =
-  process.argv[1] && path.resolve(process.argv[1]) === path.resolve(new URL(import.meta.url).pathname);
+const isEntry = (() => {
+  if (!process.argv[1]) return false;
+  const resolveReal = (p: string) => {
+    const abs = path.resolve(p);
+    try {
+      return fs.realpathSync(abs);
+    } catch {
+      return abs;
+    }
+  };
+  return resolveReal(process.argv[1]) === resolveReal(decodeURIComponent(new URL(import.meta.url).pathname));
+})();
 if (isEntry) {
   const summary = ensureDefault3dAssets();
   console.log('Generated Narin 3D GLB Assets:');

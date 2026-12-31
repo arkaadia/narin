@@ -1,4 +1,6 @@
+import fs from 'node:fs';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import dotenv from 'dotenv';
 import { migrate } from 'drizzle-orm/node-postgres/migrator';
 import { closePool, getDb, isPostgresConfigured } from './pool.ts';
@@ -14,7 +16,21 @@ export async function runMigrations() {
   await migrate(db, { migrationsFolder });
 }
 
-if (import.meta.url === `file://${process.argv[1]}`) {
+function isDirectExecution(metaUrl: string): boolean {
+  const entryArg = process.argv[1];
+  if (!entryArg) return false;
+  const resolveReal = (p: string) => {
+    const abs = path.resolve(p);
+    try {
+      return fs.realpathSync(abs);
+    } catch {
+      return abs;
+    }
+  };
+  return resolveReal(fileURLToPath(metaUrl)) === resolveReal(entryArg);
+}
+
+if (isDirectExecution(import.meta.url)) {
   runMigrations()
     .then(async () => {
       console.log('PostgreSQL Drizzle migrations applied successfully.');

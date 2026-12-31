@@ -1160,6 +1160,46 @@ async function main() {
       assert.equal(/^NODE_ENV=production/m.test(envTemplateMatch[0]), false, '.env template must not set NODE_ENV=production');
     });
 
+    // 21. Production deployment regression checks (symlink startup, dynamic vite import, systemd unit, lockfile)
+    await record('Deployment invariants: dynamic vite import, systemd [Unit] limits, PG :true check, package-lock.json', async () => {
+      const serverSrc = fs.readFileSync(path.resolve(process.cwd(), 'server.ts'), 'utf-8');
+      assert.equal(/^import\s+.*from\s+['"]vite['"]/m.test(serverSrc), false, 'server.ts must not statically import vite at top level');
+      assert.match(serverSrc, /await import\('vite'\)/, 'server.ts must dynamically import vite in dev mode only');
+      assert.match(serverSrc, /realpathSync/, 'server.ts entry check must resolve symlinks with realpathSync');
+      assert.match(serverSrc, /process\.on\('SIGTERM'/, 'server.ts must handle SIGTERM gracefully');
+
+      for (const rel of ['server/db/migrate.ts', 'server/db/seed-pg.ts', 'scripts/generate-3d-assets.ts']) {
+        const src = fs.readFileSync(path.resolve(process.cwd(), rel), 'utf-8');
+        assert.match(src, /realpathSync/, `${rel} entry check must resolve symlinks with realpathSync`);
+      }
+
+      const installScript = fs.readFileSync(path.resolve(process.cwd(), 'install.sh'), 'utf-8');
+      assert.equal(installScript.includes('${DB_NAME}:${DB_USER}:t"'), false, 'install.sh must not compare PG boolean text to :t');
+      assert.match(installScript, /\$\{DB_NAME\}:\$\{DB_USER\}:true/, 'install.sh must verify :true');
+      assert.match(installScript, /npm ci --include=dev/, 'install.sh must run reproducible npm ci --include=dev');
+      assert.match(installScript, /Rolling back active symlink/, 'install.sh must roll back current symlink on health failure');
+
+      const unitMatch = installScript.match(/\[Unit\]([\s\S]*?)\[Service\]([\s\S]*?)\[Install\]/);
+      assert.ok(unitMatch, 'install.sh systemd unit template must contain [Unit], [Service], and [Install]');
+      assert.match(unitMatch[1], /StartLimitIntervalSec=/, 'StartLimitIntervalSec must be in [Unit]');
+      assert.match(unitMatch[1], /StartLimitBurst=/, 'StartLimitBurst must be in [Unit]');
+      assert.equal(/StartLimitIntervalSec=|StartLimitBurst=/.test(unitMatch[2]), false, 'StartLimit* must not be in [Service]');
+
+      const pkg = JSON.parse(fs.readFileSync(path.resolve(process.cwd(), 'package.json'), 'utf-8')) as {
+        dependencies?: Record<string, string>;
+        devDependencies?: Record<string, string>;
+      };
+      assert.ok(pkg.dependencies?.tsx, 'tsx must be in runtime dependencies');
+      assert.equal(pkg.devDependencies?.esbuild, undefined, 'unused root esbuild must not conflict with vite peerOptional');
+      assert.equal(fs.existsSync(path.resolve(process.cwd(), 'package-lock.json')), true, 'package-lock.json must be committed');
+      const lock = JSON.parse(fs.readFileSync(path.resolve(process.cwd(), 'package-lock.json'), 'utf-8')) as {
+        packages?: Record<string, { version?: string }>;
+      };
+      assert.ok(lock.packages?.['node_modules/vite']?.version, 'package-lock.json must lock vite');
+      assert.ok(lock.packages?.['node_modules/rolldown']?.version, 'package-lock.json must lock rolldown');
+      assert.ok(lock.packages?.['node_modules/tsx']?.version, 'package-lock.json must lock tsx');
+    });
+
     console.log('\n--- TEST SUMMARY (PREVIEW SUITE + PG CHECKS) ---');
     const passed = results.filter((r) => r.status === 'PASS').length;
     const failed = results.filter((r) => r.status === 'FAIL').length;
