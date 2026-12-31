@@ -180,14 +180,14 @@ export function AccountPage() {
             </p>
           </div>
 
-          <div className="grid grid-cols-3 gap-1 p-1 bg-[#EFE8DC] rounded-lg text-xs font-medium">
+          <div className="grid grid-cols-3 gap-1 p-1 bg-[#EFE8DC] rounded-lg text-[11px] sm:text-xs font-medium">
             <button
               type="button"
               onClick={() => {
                 setAuthTab('otp');
                 setAuthError(null);
               }}
-              className={`py-2 rounded-md ${authTab === 'otp' ? 'bg-white text-[#292524]' : 'text-[#57534E]'}`}
+              className={`py-2 px-1 rounded-md whitespace-nowrap ${authTab === 'otp' ? 'bg-white text-[#292524]' : 'text-[#57534E]'}`}
             >
               کد یک‌بارمصرف
             </button>
@@ -197,7 +197,7 @@ export function AccountPage() {
                 setAuthTab('password');
                 setAuthError(null);
               }}
-              className={`py-2 rounded-md ${authTab === 'password' ? 'bg-white text-[#292524]' : 'text-[#57534E]'}`}
+              className={`py-2 px-1 rounded-md whitespace-nowrap ${authTab === 'password' ? 'bg-white text-[#292524]' : 'text-[#57534E]'}`}
             >
               رمز عبور
             </button>
@@ -207,7 +207,7 @@ export function AccountPage() {
                 setAuthTab('register');
                 setAuthError(null);
               }}
-              className={`py-2 rounded-md ${authTab === 'register' ? 'bg-white text-[#292524]' : 'text-[#57534E]'}`}
+              className={`py-2 px-1 rounded-md whitespace-nowrap ${authTab === 'register' ? 'bg-white text-[#292524]' : 'text-[#57534E]'}`}
             >
               ثبت‌نام
             </button>
@@ -394,8 +394,8 @@ export function AccountPage() {
         </button>
       </div>
 
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-8">
-        <aside className="lg:col-span-3 space-y-1.5">
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 sm:gap-8">
+        <aside className="lg:col-span-3 flex lg:flex-col gap-2 overflow-x-auto pb-2 lg:pb-0">
           {(
             [
               ['orders', 'سفارش‌ها و تراکنش‌ها', Package],
@@ -408,13 +408,13 @@ export function AccountPage() {
               key={key}
               type="button"
               onClick={() => setAccountTab(key)}
-              className={`w-full flex items-center gap-2.5 px-4 py-2.5 rounded-xl text-xs font-medium transition-colors ${
+              className={`lg:w-full flex items-center gap-2 px-3.5 sm:px-4 py-2.5 rounded-xl text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
                 accountTab === key
                   ? 'bg-[#292524] text-white'
                   : 'bg-white border border-[#E8DFD2] text-[#292524] hover:bg-[#FAF7F2]'
               }`}
             >
-              <Icon className="w-4 h-4" />
+              <Icon className="w-4 h-4 shrink-0" />
               <span>{label}</span>
             </button>
           ))}
@@ -472,7 +472,7 @@ export function AccountPage() {
                 <div className="pt-4 space-y-3">
                   <h3 className="text-sm font-bold text-[#292524]">تراکنش‌های پرداخت</h3>
                   <div className="bg-white border border-[#E8DFD2] rounded-xl overflow-x-auto">
-                    <table className="w-full text-xs text-right">
+                    <table className="w-full min-w-[420px] text-xs text-right">
                       <thead className="border-b border-[#E8DFD2] text-[#78716C]">
                         <tr>
                           <th className="p-3">سفارش</th>
@@ -570,18 +570,18 @@ export function AccountPage() {
                   placeholder="نشانی کامل پستی"
                   className="w-full bg-[#FAF7F2] border border-[#E8DFD2] rounded-lg px-3 py-2 text-xs"
                 />
-                <div className="flex gap-3">
+                <div className="flex flex-col sm:flex-row gap-3">
                   <input
                     type="text"
                     dir="ltr"
                     value={addrPostal}
                     onChange={(e) => setAddrPostal(e.target.value)}
                     placeholder="کد پستی"
-                    className="bg-[#FAF7F2] border border-[#E8DFD2] rounded-lg px-3 py-2 text-xs text-right tabular-nums"
+                    className="w-full sm:w-48 bg-[#FAF7F2] border border-[#E8DFD2] rounded-lg px-3 py-2 text-xs text-right tabular-nums"
                   />
                   <button
                     type="submit"
-                    className="px-5 py-2 bg-[#292524] text-white text-xs font-medium rounded-lg"
+                    className="w-full sm:w-auto px-5 py-2.5 sm:py-2 bg-[#292524] text-white text-xs font-medium rounded-lg"
                   >
                     ذخیره آدرس
                   </button>

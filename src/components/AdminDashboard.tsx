@@ -321,17 +321,17 @@ export function AdminDashboard() {
   });
 
   return (
-    <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-6 border-b border-[#E8DFD2] mb-8">
+    <main className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 py-6 sm:py-8">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-5 sm:pb-6 border-b border-[#E8DFD2] mb-6 sm:mb-8">
         <div>
           <div className="text-xs text-[#78716C]">پنل مدیریت فروشگاه نارین</div>
-          <h1 className="text-2xl font-bold text-[#292524]">مدیریت فروش، انبار و درگاه‌ها</h1>
+          <h1 className="text-xl sm:text-2xl font-bold text-[#292524]">مدیریت فروش، انبار و درگاه‌ها</h1>
         </div>
         <div className="flex items-center gap-2">
           <button
             type="button"
             onClick={handleExportOrdersCsv}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-white border border-[#E8DFD2] rounded-lg text-xs font-medium hover:border-[#292524]"
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-white border border-[#E8DFD2] rounded-lg text-xs font-medium hover:border-[#292524] whitespace-nowrap"
           >
             <Download className="w-3.5 h-3.5" />
             <span>خروجی CSV سفارش‌ها</span>
@@ -339,9 +339,9 @@ export function AdminDashboard() {
         </div>
       </div>
 
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-8">
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 sm:gap-8">
         {/* Sidebar Navigation */}
-        <aside className="lg:col-span-3 space-y-1.5">
+        <aside className="lg:col-span-3 flex lg:flex-col gap-2 overflow-x-auto pb-2 lg:pb-0">
           {(
             [
               ['overview', 'نمای کلی، بازدید و فروش', BarChart3],
@@ -358,48 +358,48 @@ export function AdminDashboard() {
               key={key}
               type="button"
               onClick={() => setTab(key)}
-              className={`w-full flex items-center gap-2.5 px-4 py-2.5 rounded-xl text-xs font-medium transition-colors ${
+              className={`lg:w-full flex items-center gap-2 px-3.5 sm:px-4 py-2.5 rounded-xl text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
                 tab === key
                   ? 'bg-[#292524] text-white'
                   : 'bg-white border border-[#E8DFD2] text-[#292524] hover:bg-[#FAF7F2]'
               }`}
             >
-              <Icon className="w-4 h-4" />
+              <Icon className="w-4 h-4 shrink-0" />
               <span>{label}</span>
             </button>
           ))}
         </aside>
 
         {/* Main Content */}
-        <section className="lg:col-span-9 space-y-6">
+        <section className="lg:col-span-9 min-w-0 space-y-6">
           {tab === 'overview' && (
             <div className="space-y-6">
               {/* Sales & Order KPI Strip */}
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
+              <div className="grid grid-cols-2 md:grid-cols-4 gap-3 sm:gap-4">
                 {[
                   ['فروش کل', formatToman(overview.kpis.totalSales)],
                   ['فروش امروز', formatToman(overview.kpis.todaySales)],
                   ['سفارش‌های کل / در انتظار', `${toPersianDigits(overview.kpis.totalOrders)} / ${toPersianDigits(overview.kpis.pendingOrders)}`],
                   ['مشتریان ثبت‌نامی', toPersianDigits(overview.kpis.totalCustomers)],
                 ].map(([label, val]) => (
-                  <div key={label} className="bg-white border border-[#E8DFD2] rounded-xl p-4 space-y-1">
-                    <div className="text-xs text-[#78716C]">{label}</div>
-                    <div className="text-base sm:text-lg font-bold text-[#292524] tabular-nums">{val}</div>
+                  <div key={label} className="bg-white border border-[#E8DFD2] rounded-xl p-3.5 sm:p-4 space-y-1 min-w-0">
+                    <div className="text-[11px] sm:text-xs text-[#78716C] truncate">{label}</div>
+                    <div className="text-sm sm:text-lg font-bold text-[#292524] tabular-nums break-words">{val}</div>
                   </div>
                 ))}
               </div>
 
               {/* Site Traffic & Conversion KPI Strip */}
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
+              <div className="grid grid-cols-2 md:grid-cols-4 gap-3 sm:gap-4">
                 {[
                   ['کل بازدیدهای سایت', toPersianDigits(overview.analytics?.totalVisits ?? 0)],
                   ['بازدید امروز', toPersianDigits(overview.analytics?.todayVisits ?? 0)],
                   ['بازدیدکنندگان یکتا', toPersianDigits(overview.analytics?.uniqueVisitors ?? 0)],
                   ['نرخ تبدیل خرید', `${toPersianDigits(overview.analytics?.conversionRatePercent ?? 0)}٪`],
                 ].map(([label, val]) => (
-                  <div key={label} className="bg-white border border-[#E8DFD2] rounded-xl p-4 space-y-1">
-                    <div className="text-xs text-[#78716C]">{label}</div>
-                    <div className="text-base sm:text-lg font-bold text-[#292524] tabular-nums">{val}</div>
+                  <div key={label} className="bg-white border border-[#E8DFD2] rounded-xl p-3.5 sm:p-4 space-y-1 min-w-0">
+                    <div className="text-[11px] sm:text-xs text-[#78716C] truncate">{label}</div>
+                    <div className="text-sm sm:text-lg font-bold text-[#292524] tabular-nums">{val}</div>
                   </div>
                 ))}
               </div>
@@ -431,38 +431,40 @@ export function AdminDashboard() {
                       ...overview.analytics.dailySeries.map((d) => d.orders),
                     );
                     return (
-                      <div className="grid grid-cols-7 gap-2 sm:gap-3 pt-2">
-                        {overview.analytics.dailySeries.map((day) => {
-                          const visitPct = Math.round((day.visits / maxVisits) * 100);
-                          const orderPct = Math.round((day.orders / maxOrders) * 100);
-                          return (
-                            <div
-                              key={day.date}
-                              className="flex flex-col items-center gap-2 bg-[#FAF7F2] border border-[#F3EDE3] rounded-lg p-2.5"
-                            >
-                              <div className="w-full h-24 flex items-end justify-center gap-1.5">
-                                <div
-                                  className="w-3 bg-[#C89B9B] rounded-t-sm transition-all"
-                                  style={{ height: `${Math.max(4, visitPct)}%` }}
-                                  title={`بازدید: ${day.visits}`}
-                                />
-                                <div
-                                  className="w-3 bg-[#292524] rounded-t-sm transition-all"
-                                  style={{ height: `${Math.max(4, orderPct)}%` }}
-                                  title={`سفارش: ${day.orders}`}
-                                />
-                              </div>
-                              <div className="text-center space-y-0.5">
-                                <div className="text-[11px] font-semibold text-[#292524] tabular-nums">
-                                  {toPersianDigits(day.visits)} / {toPersianDigits(day.orders)}
+                      <div className="overflow-x-auto pb-1">
+                        <div className="grid grid-cols-7 gap-2 sm:gap-3 pt-2 min-w-[460px]">
+                          {overview.analytics.dailySeries.map((day) => {
+                            const visitPct = Math.round((day.visits / maxVisits) * 100);
+                            const orderPct = Math.round((day.orders / maxOrders) * 100);
+                            return (
+                              <div
+                                key={day.date}
+                                className="flex flex-col items-center gap-2 bg-[#FAF7F2] border border-[#F3EDE3] rounded-lg p-2.5"
+                              >
+                                <div className="w-full h-24 flex items-end justify-center gap-1.5">
+                                  <div
+                                    className="w-3 bg-[#C89B9B] rounded-t-sm transition-all"
+                                    style={{ height: `${Math.max(4, visitPct)}%` }}
+                                    title={`بازدید: ${day.visits}`}
+                                  />
+                                  <div
+                                    className="w-3 bg-[#292524] rounded-t-sm transition-all"
+                                    style={{ height: `${Math.max(4, orderPct)}%` }}
+                                    title={`سفارش: ${day.orders}`}
+                                  />
                                 </div>
-                                <div className="text-[10px] text-[#78716C] tabular-nums">
-                                  {formatJalaliDate(`${day.date}T12:00:00Z`).split(' ').slice(0, 2).join(' ')}
+                                <div className="text-center space-y-0.5">
+                                  <div className="text-[11px] font-semibold text-[#292524] tabular-nums">
+                                    {toPersianDigits(day.visits)} / {toPersianDigits(day.orders)}
+                                  </div>
+                                  <div className="text-[10px] text-[#78716C] tabular-nums">
+                                    {formatJalaliDate(`${day.date}T12:00:00Z`).split(' ').slice(0, 2).join(' ')}
+                                  </div>
                                 </div>
                               </div>
-                            </div>
-                          );
-                        })}
+                            );
+                          })}
+                        </div>
                       </div>
                     );
                   })()}
@@ -680,7 +682,7 @@ export function AdminDashboard() {
 
                 {/* Variant Inventory Table */}
                 <div className="bg-white border border-[#E8DFD2] rounded-xl overflow-x-auto">
-                  <table className="w-full text-xs text-right">
+                  <table className="w-full min-w-[640px] text-xs text-right">
                     <thead className="border-b border-[#E8DFD2] text-[#78716C]">
                       <tr>
                         <th className="p-3">محصول و تنوع</th>
@@ -906,7 +908,7 @@ export function AdminDashboard() {
                       ))}
                     </select>
                   </div>
-                  <div className="grid grid-cols-2 sm:grid-cols-5 gap-3">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
                     <input
                       type="number"
                       required
@@ -961,7 +963,7 @@ export function AdminDashboard() {
               )}
 
               <div className="bg-white border border-[#E8DFD2] rounded-xl overflow-x-auto">
-                <table className="w-full text-xs text-right">
+                <table className="w-full min-w-[540px] text-xs text-right">
                   <thead className="border-b border-[#E8DFD2] text-[#78716C]">
                     <tr>
                       <th className="p-3">محصول</th>
@@ -1206,7 +1208,7 @@ export function AdminDashboard() {
                 className="bg-white border border-[#E8DFD2] rounded-xl p-5 space-y-3"
               >
                 <h2 className="text-sm font-bold text-[#292524]">ساخت کد تخفیف جدید</h2>
-                <div className="grid grid-cols-1 sm:grid-cols-5 gap-3">
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
                   <input
                     type="text"
                     required

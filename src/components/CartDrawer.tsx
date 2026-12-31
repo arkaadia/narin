@@ -23,11 +23,11 @@ export function CartDrawer() {
   return (
     <div className="fixed inset-0 z-50 bg-black/40 flex justify-start" onClick={() => setCartDrawerOpen(false)}>
       <aside
-        className="w-full max-w-md bg-[#FAF7F2] h-full flex flex-col border-l border-[#E8DFD2] shadow-2xl"
+        className="w-[min(28rem,100vw)] bg-[#FAF7F2] h-[100dvh] flex flex-col border-l border-[#E8DFD2] shadow-2xl"
         onClick={(e) => e.stopPropagation()}
         aria-label="سبد خرید"
       >
-        <div className="px-6 py-4 bg-white border-b border-[#E8DFD2] flex items-center justify-between">
+        <div className="px-4 sm:px-6 py-4 bg-white border-b border-[#E8DFD2] flex items-center justify-between shrink-0">
           <div className="flex items-center gap-2">
             <ShoppingBag className="w-4 h-4 text-[#292524]" />
             <h2 className="text-sm font-bold text-[#292524]">
@@ -37,7 +37,7 @@ export function CartDrawer() {
           <button
             type="button"
             onClick={() => setCartDrawerOpen(false)}
-            className="p-1.5 text-[#78716C] hover:text-[#292524] rounded-lg"
+            className="p-2 text-[#78716C] hover:text-[#292524] rounded-lg"
             aria-label="بستن سبد خرید"
           >
             <X className="w-5 h-5" />
@@ -46,7 +46,7 @@ export function CartDrawer() {
 
         {/* Free Shipping Progress */}
         {cart.items.length > 0 && (
-          <div className="px-6 py-3 bg-[#F3EDE3] border-b border-[#E8DFD2] text-xs text-[#292524]">
+          <div className="px-4 sm:px-6 py-3 bg-[#F3EDE3] border-b border-[#E8DFD2] text-xs text-[#292524] shrink-0">
             {remainingForFree === 0 ? (
               <span>سفارش شما شامل ارسال رایگان و محرمانه شده است.</span>
             ) : (
@@ -58,7 +58,7 @@ export function CartDrawer() {
         )}
 
         {/* Items */}
-        <div className="flex-1 overflow-y-auto p-6 space-y-4">
+        <div className="flex-1 overflow-y-auto p-4 sm:p-6 space-y-3.5 sm:space-y-4">
           {cart.items.length === 0 ? (
             <div className="h-full flex flex-col items-center justify-center text-center space-y-4 py-12">
               <ShoppingBag className="w-10 h-10 text-[#C89B9B]" />
@@ -118,10 +118,10 @@ export function CartDrawer() {
                         <button
                           type="button"
                           onClick={() => updateCartQty(item.variantId, item.quantity - 1)}
-                          className="p-1.5 text-[#292524] hover:bg-[#EFE8DC]"
+                          className="p-2 sm:p-1.5 text-[#292524] hover:bg-[#EFE8DC]"
                           aria-label="کاهش"
                         >
-                          <Minus className="w-3 h-3" />
+                          <Minus className="w-3.5 h-3.5 sm:w-3 sm:h-3" />
                         </button>
                         <span className="w-7 text-center text-xs font-medium tabular-nums">
                           {toPersianDigits(item.quantity)}
@@ -130,10 +130,10 @@ export function CartDrawer() {
                           type="button"
                           disabled={item.quantity >= item.availableStock}
                           onClick={() => updateCartQty(item.variantId, item.quantity + 1)}
-                          className="p-1.5 text-[#292524] hover:bg-[#EFE8DC] disabled:opacity-30"
+                          className="p-2 sm:p-1.5 text-[#292524] hover:bg-[#EFE8DC] disabled:opacity-30"
                           aria-label="افزایش"
                         >
-                          <Plus className="w-3 h-3" />
+                          <Plus className="w-3.5 h-3.5 sm:w-3 sm:h-3" />
                         </button>
                       </div>
                       <span className="text-xs font-semibold text-[#292524] tabular-nums">
@@ -175,7 +175,7 @@ export function CartDrawer() {
 
         {/* Footer Totals */}
         {cart.items.length > 0 && (
-          <div className="p-6 bg-white border-t border-[#E8DFD2] space-y-4">
+          <div className="p-4 sm:p-6 bg-white border-t border-[#E8DFD2] space-y-3.5 sm:space-y-4 shrink-0">
             <div className="space-y-1.5 text-xs">
               {cart.productSavingsToman > 0 && (
                 <div className="flex items-center justify-between text-[#9E5A5A]">

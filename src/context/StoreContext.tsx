@@ -12,6 +12,18 @@ import type {
   StoreSettings,
 } from '../types/ecommerce.ts';
 import { api } from '../lib/api.ts';
+import {
+  DEFAULT_SEO_DESCRIPTION,
+  DEFAULT_SEO_KEYWORDS,
+  DEFAULT_SEO_TITLE,
+  SITE_BRAND_NAME,
+  applyPageSeo,
+  getCategoryHref,
+  getCmsHref,
+  getProductHref,
+  getTrackingHref,
+  getTryOnHref,
+} from '../lib/seo.ts';
 
 export type ActiveRoute =
   | { view: 'home' }
@@ -95,10 +107,81 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     }, 3400);
   }, []);
 
-  const navigate = useCallback((next: ActiveRoute) => {
-    setRoute(next);
-    window.scrollTo({ top: 0, behavior: 'smooth' });
+  const routeToUrl = useCallback((next: ActiveRoute): string => {
+    switch (next.view) {
+      case 'home':
+        return '/';
+      case 'catalog': {
+        if (next.categorySlug && next.categorySlug !== 'all' && !next.searchQuery && !next.onlyDiscounted) {
+          return getCategoryHref(next.categorySlug);
+        }
+        const params = new URLSearchParams();
+        params.set('view', 'catalog');
+        if (next.categorySlug && next.categorySlug !== 'all') params.set('category', next.categorySlug);
+        if (next.searchQuery) params.set('q', next.searchQuery);
+        if (next.onlyDiscounted) params.set('discounted', 'true');
+        return `/?${params.toString()}`;
+      }
+      case 'product':
+        return getProductHref(next.slug);
+      case 'tryon':
+        return getTryOnHref(next.productId, next.variantId);
+      case 'cms':
+        return getCmsHref(next.slug);
+      case 'tracking':
+        return getTrackingHref(next.initialOrderNumber);
+      case 'checkout':
+        return '/?view=checkout';
+      case 'account':
+        return '/?view=account';
+      case 'admin':
+        return '/?view=admin';
+    }
   }, []);
+
+  const parseRouteFromLocation = useCallback((): ActiveRoute => {
+    const params = new URLSearchParams(window.location.search);
+    const product = params.get('product');
+    if (product) return { view: 'product', slug: product };
+    const page = params.get('page');
+    if (page) return { view: 'cms', slug: page };
+    const view = params.get('view');
+    const category = params.get('category');
+    if (view === 'tryon') {
+      return {
+        view: 'tryon',
+        productId: params.get('productId') || undefined,
+        variantId: params.get('variantId') || undefined,
+      };
+    }
+    if (view === 'catalog' || category || params.get('q') || params.get('discounted') === 'true') {
+      return {
+        view: 'catalog',
+        categorySlug: category || undefined,
+        searchQuery: params.get('q') || undefined,
+        onlyDiscounted: params.get('discounted') === 'true' || undefined,
+      };
+    }
+    if (view === 'tracking') {
+      return { view: 'tracking', initialOrderNumber: params.get('orderNumber') || undefined };
+    }
+    if (view === 'checkout') return { view: 'checkout' };
+    if (view === 'account') return { view: 'account' };
+    if (view === 'admin') return { view: 'admin' };
+    return { view: 'home' };
+  }, []);
+
+  const navigate = useCallback(
+    (next: ActiveRoute) => {
+      setRoute(next);
+      const targetUrl = routeToUrl(next);
+      if (typeof window !== 'undefined' && `${window.location.pathname}${window.location.search}` !== targetUrl) {
+        window.history.pushState({}, '', targetUrl);
+      }
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    },
+    [routeToUrl],
+  );
 
   const refreshHome = useCallback(async () => {
     const home = await api.getHome();
@@ -141,19 +224,89 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     if (paymentResult && orderNumber) {
       showToast(message || (paymentResult === 'success' ? 'پرداخت با موفقیت تأیید شد.' : 'پرداخت ناموفق بود.'));
       setRoute({ view: 'tracking', initialOrderNumber: orderNumber });
-      window.history.replaceState({}, '', '/');
-    } else if (params.get('product')) {
-      setRoute({ view: 'product', slug: params.get('product')! });
-    } else if (params.get('category')) {
-      setRoute({ view: 'catalog', categorySlug: params.get('category')! });
-    } else if (params.get('page')) {
-      setRoute({ view: 'cms', slug: params.get('page')! });
+      window.history.replaceState({}, '', getTrackingHref(orderNumber));
+    } else {
+      setRoute(parseRouteFromLocation());
     }
+
+    const onPopState = () => setRoute(parseRouteFromLocation());
+    window.addEventListener('popstate', onPopState);
 
     return () => {
       active = false;
+      window.removeEventListener('popstate', onPopState);
     };
-  }, [refreshCart, refreshHome, showToast]);
+  }, [parseRouteFromLocation, refreshCart, refreshHome, showToast]);
+
+  useEffect(() => {
+    if (route.view === 'product') return;
+    if (route.view === 'home') {
+      applyPageSeo({
+        title: DEFAULT_SEO_TITLE,
+        description: DEFAULT_SEO_DESCRIPTION,
+        keywords: DEFAULT_SEO_KEYWORDS,
+        canonicalPath: '/',
+      });
+    } else if (route.view === 'catalog') {
+      const cat = categories.find((c) => c.slug === route.categorySlug);
+      if (cat) {
+        applyPageSeo({
+          title: cat.seo?.title || `خرید ${cat.nameFa} | ${SITE_BRAND_NAME}`,
+          description: cat.seo?.description || cat.description || DEFAULT_SEO_DESCRIPTION,
+          keywords: cat.seo?.keywords?.length ? cat.seo.keywords : [cat.nameFa, 'لباس زیر زنانه', SITE_BRAND_NAME],
+          canonicalPath: getCategoryHref(cat.slug),
+        });
+      } else if (route.onlyDiscounted) {
+        applyPageSeo({
+          title: `تخفیف و پیشنهادهای ویژه لباس زیر زنانه | ${SITE_BRAND_NAME}`,
+          description: 'جدیدترین پیشنهادهای ویژه و تخفیف‌های فصلی انواع سوتین، برالت، شورت، ست لباس زیر و لباس خواب زنانه در نارین.',
+          canonicalPath: routeToUrl(route),
+        });
+      } else {
+        applyPageSeo({
+          title: `خرید انواع مدل‌های لباس زیر زنانه | ${SITE_BRAND_NAME}`,
+          description: DEFAULT_SEO_DESCRIPTION,
+          keywords: DEFAULT_SEO_KEYWORDS,
+          canonicalPath: '/?view=catalog',
+        });
+      }
+    } else if (route.view === 'tryon') {
+      applyPageSeo({
+        title: `آتلیه سه‌بعدی لباس زیر روی مانکن | ${SITE_BRAND_NAME}`,
+        description: 'نمایش تعاملی ۳۶۰ درجه انواع مدل‌های لباس زیر زنانه روی مانکن سه‌بعدی با امکان تغییر سایز اندام و رنگ در نارین.',
+        keywords: ['پرو سه‌بعدی لباس زیر', 'مانکن سه‌بعدی نارین', 'لباس زیر زنانه'],
+        canonicalPath: '/?view=tryon',
+      });
+    } else if (route.view === 'cms') {
+      const page = cmsPages.find((p) => p.slug === route.slug);
+      applyPageSeo({
+        title: page?.seo?.title || `${page?.titleFa || 'راهنما'} | ${SITE_BRAND_NAME}`,
+        description: page?.seo?.description || page?.subtitle || DEFAULT_SEO_DESCRIPTION,
+        keywords: page?.seo?.keywords?.length ? page.seo.keywords : DEFAULT_SEO_KEYWORDS,
+        canonicalPath: getCmsHref(route.slug),
+        ogType: 'article',
+      });
+    } else if (route.view === 'tracking') {
+      applyPageSeo({
+        title: `پیگیری محرمانه سفارش | ${SITE_BRAND_NAME}`,
+        description: 'پیگیری وضعیت بسته‌بندی محرمانه و ارسال سفارش لباس زیر زنانه در فروشگاه نارین.',
+        canonicalPath: '/?view=tracking',
+        robots: 'noindex, follow',
+      });
+    } else if (route.view === 'checkout' || route.view === 'account' || route.view === 'admin') {
+      applyPageSeo({
+        title:
+          route.view === 'admin'
+            ? `پنل مدیریت | ${SITE_BRAND_NAME}`
+            : route.view === 'checkout'
+              ? `تکمیل خرید محرمانه | ${SITE_BRAND_NAME}`
+              : `حساب کاربری | ${SITE_BRAND_NAME}`,
+        description: DEFAULT_SEO_DESCRIPTION,
+        canonicalPath: routeToUrl(route),
+        robots: 'noindex, nofollow',
+      });
+    }
+  }, [categories, cmsPages, route, routeToUrl]);
 
   useEffect(() => {
     if (loading) return;

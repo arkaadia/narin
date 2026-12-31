@@ -224,7 +224,7 @@ export function Product3DViewerSection({
   return (
     <section
       id="narin-3d-mannequin-section"
-      className="mt-12 bg-white border border-[#E8DFD2] rounded-2xl p-6 sm:p-8 space-y-6"
+      className="mt-10 sm:mt-12 bg-white border border-[#E8DFD2] rounded-2xl p-4 sm:p-6 lg:p-8 space-y-5 sm:space-y-6"
     >
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-5 border-b border-[#F3EDE3]">
         <div className="space-y-1">
@@ -288,7 +288,7 @@ export function Product3DViewerSection({
           <div className="lg:col-span-8">
             <Suspense
               fallback={
-                <div className="h-[460px] sm:h-[560px] rounded-2xl border border-[#E8DFD2] bg-[#FAF7F2] flex flex-col items-center justify-center gap-2 text-xs text-[#78716C]">
+                <div className="h-[360px] sm:h-[460px] lg:h-[560px] rounded-2xl border border-[#E8DFD2] bg-[#FAF7F2] flex flex-col items-center justify-center gap-2 text-xs text-[#78716C]">
                   <div className="w-7 h-7 rounded-full border-2 border-[#C89B9B] border-t-[#292524] animate-spin" />
                   <span>در حال بارگذاری موتور نمایش سه‌بعدی...</span>
                 </div>
@@ -307,13 +307,13 @@ export function Product3DViewerSection({
                   BODY_TYPES.find((b) => b.id === bodyType)?.label || ''
                 }`}
                 fallbackImageUrl={product.images[0]}
-                heightClassName="h-[460px] sm:h-[560px]"
+                heightClassName="h-[360px] sm:h-[460px] lg:h-[560px]"
               />
             </Suspense>
           </div>
 
           {/* Interactive Fit & Appearance Controls */}
-          <div className="lg:col-span-4 space-y-5 bg-[#FAF7F2] border border-[#E8DFD2] rounded-2xl p-5">
+          <div className="lg:col-span-4 space-y-5 bg-[#FAF7F2] border border-[#E8DFD2] rounded-2xl p-4 sm:p-5">
             {/* Body Profile Selector */}
             <div className="space-y-2.5">
               <div className="flex items-center justify-between text-xs font-bold text-[#292524]">

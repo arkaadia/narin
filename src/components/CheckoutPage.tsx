@@ -219,9 +219,9 @@ export function CheckoutPage() {
   }
 
   return (
-    <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
-      <div className="mb-8">
-        <h1 className="text-2xl font-bold text-[#292524]">تکمیل خرید و ارسال محرمانه</h1>
+    <main className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 py-6 sm:py-8">
+      <div className="mb-6 sm:mb-8">
+        <h1 className="text-xl sm:text-2xl font-bold text-[#292524]">تکمیل خرید و ارسال محرمانه</h1>
         <p className="text-xs sm:text-sm text-[#78716C] mt-1">
           امکان ثبت سفارش به‌صورت مهمان یا با حساب کاربری بدون نمایش محتوای بسته روی مرسوله
         </p>
@@ -234,10 +234,10 @@ export function CheckoutPage() {
         </div>
       )}
 
-      <form onSubmit={handleCheckoutSubmit} className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
-        <div className="lg:col-span-8 space-y-6">
+      <form onSubmit={handleCheckoutSubmit} className="grid grid-cols-1 lg:grid-cols-12 gap-6 sm:gap-8 items-start">
+        <div className="lg:col-span-8 space-y-5 sm:space-y-6">
           {/* Step 1: Customer Info */}
-          <section className="bg-white border border-[#E8DFD2] rounded-2xl p-6 space-y-4">
+          <section className="bg-white border border-[#E8DFD2] rounded-2xl p-4 sm:p-6 space-y-4">
             <h2 className="text-sm font-bold text-[#292524]">۱. اطلاعات تماس خریدار</h2>
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
               <div className="space-y-1">
@@ -278,7 +278,7 @@ export function CheckoutPage() {
           </section>
 
           {/* Step 2: Shipping Address */}
-          <section className="bg-white border border-[#E8DFD2] rounded-2xl p-6 space-y-4">
+          <section className="bg-white border border-[#E8DFD2] rounded-2xl p-4 sm:p-6 space-y-4">
             <h2 className="text-sm font-bold text-[#292524]">۲. نشانی تحویل مرسوله</h2>
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
               <div className="space-y-1">
@@ -331,7 +331,7 @@ export function CheckoutPage() {
           </section>
 
           {/* Step 3: Shipping Method & Discreet Options */}
-          <section className="bg-white border border-[#E8DFD2] rounded-2xl p-6 space-y-4">
+          <section className="bg-white border border-[#E8DFD2] rounded-2xl p-4 sm:p-6 space-y-4">
             <h2 className="text-sm font-bold text-[#292524] flex items-center gap-2">
               <Truck className="w-4 h-4 text-[#C89B9B]" />
               <span>۳. روش ارسال و بسته‌بندی محرمانه</span>
@@ -344,7 +344,7 @@ export function CheckoutPage() {
                 return (
                   <label
                     key={method.id}
-                    className={`flex items-center justify-between p-3.5 rounded-xl border cursor-pointer transition-colors ${
+                    className={`flex flex-col sm:flex-row sm:items-center justify-between gap-2 p-3.5 rounded-xl border cursor-pointer transition-colors ${
                       shippingMethodId === method.id
                         ? 'border-[#292524] bg-[#FAF7F2]'
                         : 'border-[#E8DFD2] hover:border-[#C89B9B]'
@@ -403,7 +403,7 @@ export function CheckoutPage() {
           </section>
 
           {/* Step 4: Payment Gateway Architecture */}
-          <section className="bg-white border border-[#E8DFD2] rounded-2xl p-6 space-y-4">
+          <section className="bg-white border border-[#E8DFD2] rounded-2xl p-4 sm:p-6 space-y-4">
             <h2 className="text-sm font-bold text-[#292524] flex items-center gap-2">
               <Lock className="w-4 h-4 text-[#C89B9B]" />
               <span>۴. روش پرداخت (درگاه امن و پرداخت در محل)</span>
@@ -414,7 +414,7 @@ export function CheckoutPage() {
                 return (
                   <label
                     key={gw.provider}
-                    className={`flex items-start justify-between gap-4 p-4 rounded-xl border transition-colors ${
+                    className={`flex flex-col sm:flex-row sm:items-start justify-between gap-2 sm:gap-4 p-3.5 sm:p-4 rounded-xl border transition-colors ${
                       !selectable
                         ? 'border-[#E8DFD2] bg-[#FAF7F2]/60 opacity-75 cursor-not-allowed'
                         : paymentMethod === gw.provider
@@ -453,7 +453,7 @@ export function CheckoutPage() {
         </div>
 
         {/* Order Summary Sidebar */}
-        <aside className="lg:col-span-4 bg-white border border-[#E8DFD2] rounded-2xl p-6 space-y-5 sticky top-24">
+        <aside className="lg:col-span-4 bg-white border border-[#E8DFD2] rounded-2xl p-4 sm:p-6 space-y-5 lg:sticky lg:top-24">
           <h2 className="text-sm font-bold text-[#292524]">خلاصه سفارش</h2>
 
           <div className="space-y-3 max-h-60 overflow-y-auto pl-1">
@@ -482,7 +482,7 @@ export function CheckoutPage() {
                 value={couponInput}
                 onChange={(e) => setCouponInput(e.target.value)}
                 placeholder="NARIN15"
-                className="flex-1 bg-[#FAF7F2] border border-[#E8DFD2] rounded-lg px-3 py-2 text-xs text-right uppercase"
+                className="flex-1 min-w-0 bg-[#FAF7F2] border border-[#E8DFD2] rounded-lg px-3 py-2 text-xs text-right uppercase"
               />
               <button
                 type="button"

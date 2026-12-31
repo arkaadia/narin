@@ -32,8 +32,8 @@ export function OrderTrackingPage({ initialOrderNumber = '' }: { initialOrderNum
   };
 
   return (
-    <main className="max-w-3xl mx-auto px-4 py-12 space-y-8">
-      <div className="bg-white border border-[#E8DFD2] rounded-2xl p-6 sm:p-8 space-y-5">
+    <main className="max-w-3xl mx-auto px-3 sm:px-4 py-8 sm:py-12 space-y-6 sm:space-y-8">
+      <div className="bg-white border border-[#E8DFD2] rounded-2xl p-4 sm:p-8 space-y-5">
         <div className="flex items-center gap-2.5">
           <PackageSearch className="w-5 h-5 text-[#C89B9B]" />
           <h1 className="text-xl font-bold text-[#292524]">پیگیری محرمانه سفارش</h1>
@@ -80,7 +80,7 @@ export function OrderTrackingPage({ initialOrderNumber = '' }: { initialOrderNum
       </div>
 
       {order && (
-        <div className="bg-white border border-[#E8DFD2] rounded-2xl p-6 sm:p-8 space-y-6">
+        <div className="bg-white border border-[#E8DFD2] rounded-2xl p-4 sm:p-8 space-y-6">
           <div className="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-[#E8DFD2]">
             <div>
               <div className="text-base font-bold text-[#292524] tabular-nums">{order.orderNumber}</div>
@@ -120,7 +120,7 @@ export function OrderTrackingPage({ initialOrderNumber = '' }: { initialOrderNum
             <div className="space-y-3 border-r border-[#E8DFD2] pr-4">
               {order.statusHistory.map((ev, idx) => (
                 <div key={idx} className="space-y-0.5 text-xs">
-                  <div className="flex items-center justify-between text-[#292524] font-semibold">
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-0.5 sm:gap-2 text-[#292524] font-semibold">
                     <span>{ORDER_STATUS_LABELS[ev.status]}</span>
                     <span className="text-[11px] text-[#78716C] font-normal tabular-nums">
                       {formatJalaliDateTime(ev.timestamp)}

@@ -16,6 +16,13 @@
     background-color: #FAF7F2;
     color: #292524;
     scroll-behavior: smooth;
+    overflow-x: clip;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  body {
+    overflow-x: clip;
+    min-height: 100dvh;
   }
 
   .tabular-nums {

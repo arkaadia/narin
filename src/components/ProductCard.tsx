@@ -55,7 +55,7 @@ export function ProductCard({ product }: ProductCardProps) {
             toggleWishlist(product.id);
           }}
           aria-label={inWishlist ? 'حذف از علاقه‌مندی‌ها' : 'افزودن به علاقه‌مندی‌ها'}
-          className="absolute top-3 left-3 p-2 bg-white/90 backdrop-blur-sm rounded-lg text-[#292524] hover:bg-white transition-colors"
+          className="absolute top-2.5 left-2.5 p-2.5 sm:p-2 bg-white/90 backdrop-blur-sm rounded-lg text-[#292524] hover:bg-white transition-colors"
         >
           <Heart className={`w-4 h-4 ${inWishlist ? 'fill-[#C89B9B] text-[#C89B9B]' : 'text-[#57534E]'}`} />
         </button>
@@ -70,7 +70,7 @@ export function ProductCard({ product }: ProductCardProps) {
       </div>
 
       {/* Product Metadata & Pricing */}
-      <div className="p-4 flex-1 flex flex-col justify-between gap-3">
+      <div className="p-3.5 sm:p-4 flex-1 flex flex-col justify-between gap-3">
         <div className="space-y-1.5">
           {/* Unboxed typographic metadata separator */}
           <div className="flex items-center gap-1.5 text-xs text-[#78716C] truncate">
@@ -125,7 +125,7 @@ export function ProductCard({ product }: ProductCardProps) {
                 type="button"
                 onClick={handleQuickAdd}
                 aria-label={`افزودن سریع ${product.titleFa}`}
-                className="p-2 bg-[#FAF7F2] hover:bg-[#292524] text-[#292524] hover:text-white border border-[#E8DFD2] rounded-lg transition-colors"
+                className="p-2.5 sm:p-2 bg-[#FAF7F2] hover:bg-[#292524] text-[#292524] hover:text-white border border-[#E8DFD2] rounded-lg transition-colors shrink-0"
               >
                 <ShoppingBag className="w-3.5 h-3.5" />
               </button>

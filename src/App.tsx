@@ -34,13 +34,13 @@ function StorefrontShell() {
   const { route, loading, toast } = useStore();
 
   return (
-    <div className="min-h-screen flex flex-col bg-[#FAF7F2] text-[#292524]">
+    <div className="min-h-[100dvh] flex flex-col bg-[#FAF7F2] text-[#292524] overflow-x-clip">
       <Navbar />
 
       <div className="flex-1">
         {loading ? (
           <div className="max-w-7xl mx-auto px-4 py-20 text-center text-sm text-[#78716C]">
-            در حال آماده‌سازی خانه مد نارین...
+            در حال آماده‌سازی فروشگاه لباس زیر زنانه نارین...
           </div>
         ) : (
           <Suspense
@@ -87,7 +87,7 @@ function StorefrontShell() {
         <div
           role="status"
           aria-live="polite"
-          className="fixed bottom-5 left-5 z-50 bg-[#292524] text-[#FAF7F2] text-xs px-4 py-3 rounded-xl shadow-lg border border-[#3F3A38] max-w-sm"
+          className="fixed bottom-20 lg:bottom-5 left-3 right-3 sm:left-5 sm:right-auto sm:max-w-sm z-50 bg-[#292524] text-[#FAF7F2] text-xs px-4 py-3 rounded-xl shadow-lg border border-[#3F3A38]"
         >
           {toast}
         </div>

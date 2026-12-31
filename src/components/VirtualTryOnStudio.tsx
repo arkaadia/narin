@@ -261,18 +261,18 @@ export function VirtualTryOnStudio({
   const variantStock = activeVariant?.stock ?? 0;
 
   return (
-    <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 pb-16 space-y-8">
+    <main className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 py-6 sm:py-8 pb-16 space-y-6 sm:space-y-8">
       {/* Header */}
-      <div className="pb-6 border-b border-[#E8DFD2] flex flex-col sm:flex-row sm:items-end justify-between gap-4">
+      <div className="pb-5 sm:pb-6 border-b border-[#E8DFD2] flex flex-col sm:flex-row sm:items-end justify-between gap-4">
         <div className="space-y-1.5">
           <div className="inline-flex items-center gap-1.5 text-xs text-[#9E5A5A] font-medium">
-            <Box className="w-4 h-4" />
+            <Box className="w-4 h-4 shrink-0" />
             <span>موتور اختصاصی رندر سه‌بعدی نارین (Self-Hosted WebGL)</span>
           </div>
-          <h1 className="text-2xl sm:text-3xl font-bold text-[#292524]">
+          <h1 className="text-xl sm:text-3xl font-bold text-[#292524]">
             آتلیه نمایش سه‌بعدی روی مانکن
           </h1>
-          <p className="text-sm text-[#57534E] max-w-2xl">
+          <p className="text-xs sm:text-sm text-[#57534E] max-w-2xl">
             مانکن اختصاصی نارین را به‌صورت واقعی ۳۶۰ درجه بچرخانید، فرم اندام را تغییر دهید و برش، رنگ و بافت پارچه را از تمام زوایا بررسی کنید.
           </p>
         </div>
@@ -287,9 +287,9 @@ export function VirtualTryOnStudio({
         </button>
       </div>
 
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 sm:gap-8 items-start">
         {/* Controls Column */}
-        <section className="lg:col-span-5 bg-white border border-[#E8DFD2] rounded-2xl p-6 space-y-6">
+        <section className="order-2 lg:order-1 lg:col-span-5 bg-white border border-[#E8DFD2] rounded-2xl p-4 sm:p-6 space-y-6">
           {/* 1. Garment Selector */}
           <div className="space-y-3">
             <div className="flex items-center justify-between text-xs">
@@ -421,10 +421,10 @@ export function VirtualTryOnStudio({
         </section>
 
         {/* Live 3D Stage & Purchase Column */}
-        <section className="lg:col-span-7 space-y-5">
+        <section className="order-1 lg:order-2 lg:col-span-7 space-y-4 sm:space-y-5">
           <Suspense
             fallback={
-              <div className="h-[480px] sm:h-[580px] rounded-2xl border border-[#E8DFD2] bg-[#FAF7F2] flex flex-col items-center justify-center gap-2 text-xs text-[#78716C]">
+              <div className="h-[380px] sm:h-[480px] lg:h-[580px] rounded-2xl border border-[#E8DFD2] bg-[#FAF7F2] flex flex-col items-center justify-center gap-2 text-xs text-[#78716C]">
                 <div className="w-7 h-7 rounded-full border-2 border-[#C89B9B] border-t-[#292524] animate-spin" />
                 <span>در حال راه‌اندازی صحنه سه‌بعدی مانکن...</span>
               </div>
@@ -443,11 +443,11 @@ export function VirtualTryOnStudio({
                 BODY_OPTIONS.find((b) => b.id === bodyType)?.title || ''
               }`}
               fallbackImageUrl={activeProduct.images[0]}
-              heightClassName="h-[480px] sm:h-[580px]"
+              heightClassName="h-[380px] sm:h-[480px] lg:h-[580px]"
             />
           </Suspense>
 
-          <div className="bg-white border border-[#E8DFD2] rounded-2xl p-6 space-y-4">
+          <div className="bg-white border border-[#E8DFD2] rounded-2xl p-4 sm:p-6 space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-4">
               <div>
                 <h2 className="text-base font-bold text-[#292524]">{activeProduct.titleFa}</h2>

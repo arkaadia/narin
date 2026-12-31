@@ -266,7 +266,7 @@ export function Mannequin3DCanvas({
 
       {/* Single Bottom-Center Camera & Orbit Control Dock */}
       {!dockCollapsed && (
-        <div className="absolute bottom-3.5 left-1/2 -translate-x-1/2 bg-[#FAF7F2]/94 border border-[#E8DFD2] rounded-xl px-2.5 py-1.5 flex flex-wrap items-center justify-center gap-1 max-w-[94%]">
+        <div className="absolute bottom-2.5 sm:bottom-3.5 left-1/2 -translate-x-1/2 bg-[#FAF7F2]/94 border border-[#E8DFD2] rounded-xl px-1.5 sm:px-2.5 py-1 sm:py-1.5 flex flex-wrap items-center justify-center gap-0.5 sm:gap-1 w-[95%] sm:w-auto max-w-[96%]">
           {(
             [
               ['front', 'روبه‌رو'],
@@ -280,7 +280,7 @@ export function Mannequin3DCanvas({
               key={preset}
               type="button"
               onClick={() => handlePreset(preset)}
-              className={`px-2.5 py-1 text-[11px] font-medium rounded-lg transition-colors whitespace-nowrap cursor-pointer ${
+              className={`px-2 sm:px-2.5 py-1 text-[10px] sm:text-[11px] font-medium rounded-lg transition-colors whitespace-nowrap cursor-pointer ${
                 activePreset === preset
                   ? 'bg-[#292524] text-white'
                   : 'text-[#57534E] hover:bg-[#EFE8DC]'
@@ -290,7 +290,7 @@ export function Mannequin3DCanvas({
             </button>
           ))}
 
-          <span className="h-4 w-px bg-[#E8DFD2] mx-0.5" aria-hidden="true" />
+          <span className="hidden sm:inline-block h-4 w-px bg-[#E8DFD2] mx-0.5" aria-hidden="true" />
 
           <button
             type="button"

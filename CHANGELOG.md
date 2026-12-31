@@ -4,6 +4,16 @@ All notable releases, security improvements, database migrations, and operationa
 
 ---
 
+## [Unreleased]
+
+### Changed
+- **Storefront Brand Logo & Naming**: Updated the main header logo, footer branding, loading screen, breadcrumbs, and seed `storeNameFa` to **«لباس زیر زنانه نارین»**.
+- **Navigation Menu & Crawlable Internal Links**: Upgraded header/mobile menus and footer links to crawlable `<a>` elements with a **«مدل‌های لباس زیر»** dropdown listing all lingerie categories, plus URL query-param history syncing (`pushState`/`popstate`) in `StoreContext.tsx`.
+- **Technical & On-Page SEO for Lingerie Styles**: Added centralized `src/lib/seo.ts` for dynamic per-route `<title>`, `<meta name="description">`, `<meta name="keywords">`, OpenGraph, Twitter cards, canonical URLs, `noindex` on private routes, `ClothingStore`/`WebSite`/`FAQPage`/`BreadcrumbList`/`Product` JSON-LD schemas, an editorial style guide & FAQ section on `HomePage.tsx`, XML-escaped `/sitemap.xml` with catalog and 3D showroom routes, and enriched category/CMS/banner SEO data in `server/db/seed.ts`.
+- **Mobile & Tablet Responsiveness**: Added `overflow-x: clip` and `100dvh` viewport sizing (`src/index.css`, `src/App.tsx`), refined header/mobile drawer/footer sizing for 360px phones and tablets, made hero/categories/tabs/FAQ/newsletter fluid in `HomePage.tsx`, upgraded `CatalogPage.tsx` search/filter drawer (`100dvh`, click-outside close), added a sticky bottom buy bar and scrollable tabs in `ProductDetailPage.tsx`, converted `AccountPage.tsx` and `AdminDashboard.tsx` sidebars into horizontal scrollable tab strips below `lg`, added horizontal scroll wrappers with `min-w` to data tables and the 7-day analytics chart, reordered the 3D mannequin stage above controls on mobile/tablet in `VirtualTryOnStudio.tsx`, scaled 3D canvas heights and camera control dock (`Mannequin3DCanvas.tsx`), and positioned toast notifications above mobile bottom bars.
+
+---
+
 ## [1.3.1] - 2026-12-14 (stable)
 
 ### Release Metadata

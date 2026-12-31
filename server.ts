@@ -278,20 +278,48 @@ export async function createApp(options?: { rootDir?: string; updaterHooks?: Upd
   app.get('/sitemap.xml', async (req, res) => {
     const base = getBaseUrl(req);
     const data = usePostgres ? await pgGetHomeData() : loadStore();
-    const urls: Array<{ loc: string; lastmod: string; priority: string }> = [
-      { loc: `${base}/`, lastmod: new Date().toISOString().slice(0, 10), priority: '1.0' },
+    const today = new Date().toISOString().slice(0, 10);
+    const escapeXml = (val: string) =>
+      val
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&apos;');
+    const urls: Array<{ loc: string; lastmod: string; changefreq: string; priority: string }> = [
+      { loc: `${base}/`, lastmod: today, changefreq: 'daily', priority: '1.0' },
+      { loc: `${base}/?view=catalog`, lastmod: today, changefreq: 'daily', priority: '0.9' },
+      { loc: `${base}/?view=tryon`, lastmod: today, changefreq: 'weekly', priority: '0.8' },
     ];
     for (const cat of data.categories) {
-      urls.push({ loc: `${base}/?category=${encodeURIComponent(cat.slug)}`, lastmod: new Date().toISOString().slice(0, 10), priority: '0.8' });
+      urls.push({
+        loc: `${base}/?category=${encodeURIComponent(cat.slug)}`,
+        lastmod: today,
+        changefreq: 'daily',
+        priority: '0.85',
+      });
     }
     for (const prod of data.products.filter((p) => p.isPublished)) {
-      urls.push({ loc: `${base}/?product=${encodeURIComponent(prod.slug)}`, lastmod: prod.createdAt.slice(0, 10), priority: '0.9' });
+      urls.push({
+        loc: `${base}/?product=${encodeURIComponent(prod.slug)}`,
+        lastmod: prod.createdAt.slice(0, 10),
+        changefreq: 'weekly',
+        priority: '0.9',
+      });
     }
     for (const page of data.cmsPages) {
-      urls.push({ loc: `${base}/?page=${encodeURIComponent(page.slug)}`, lastmod: page.updatedAt.slice(0, 10), priority: '0.6' });
+      urls.push({
+        loc: `${base}/?page=${encodeURIComponent(page.slug)}`,
+        lastmod: page.updatedAt.slice(0, 10),
+        changefreq: 'monthly',
+        priority: '0.6',
+      });
     }
     const xml = `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urls
-      .map((u) => `  <url>\n    <loc>${u.loc}</loc>\n    <lastmod>${u.lastmod}</lastmod>\n    <priority>${u.priority}</priority>\n  </url>`)
+      .map(
+        (u) =>
+          `  <url>\n    <loc>${escapeXml(u.loc)}</loc>\n    <lastmod>${escapeXml(u.lastmod)}</lastmod>\n    <changefreq>${u.changefreq}</changefreq>\n    <priority>${u.priority}</priority>\n  </url>`,
+      )
       .join('\n')}\n</urlset>`;
     res.type('application/xml').send(xml);
   });

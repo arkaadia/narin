@@ -24,6 +24,13 @@ import {
 import { ProductCard } from './ProductCard.tsx';
 import { ProductImage } from './ProductImage.tsx';
 import { Product3DViewerSection } from '../modules/virtual-fitting/components/Product3DViewerSection.tsx';
+import {
+  SITE_BRAND_NAME,
+  applyPageSeo,
+  buildBreadcrumbJsonLd,
+  getCategoryHref,
+  getProductHref,
+} from '../lib/seo.ts';
 
 export function ProductDetailPage({ slug }: { slug: string }) {
   const { navigate, addToCart, wishlistIds, toggleWishlist, showToast, user } = useStore();
@@ -68,7 +75,18 @@ export function ProductDetailPage({ slug }: { slug: string }) {
           setSelectedColor(firstInStock.colorName);
           setSelectedSize(firstInStock.size);
         }
-        document.title = res.product.seo?.title || `${res.product.titleFa} | نارین`;
+        applyPageSeo({
+          title: res.product.seo?.title || `خرید ${res.product.titleFa} | ${SITE_BRAND_NAME}`,
+          description:
+            res.product.seo?.description ||
+            `${res.product.titleFa} — ${res.product.shortSubtitle}. خرید آنلاین با بسته‌بندی محرمانه از ${SITE_BRAND_NAME}.`,
+          keywords: res.product.seo?.keywords?.length
+            ? [...res.product.seo.keywords, 'لباس زیر زنانه', SITE_BRAND_NAME]
+            : [res.product.titleFa, res.category?.nameFa || 'لباس زیر زنانه', SITE_BRAND_NAME],
+          canonicalPath: getProductHref(res.product.slug),
+          ogType: 'product',
+          ogImage: res.product.images[0],
+        });
         api
           .recordVisit({
             route: 'product',
@@ -145,16 +163,22 @@ export function ProductDetailPage({ slug }: { slug: string }) {
   const totalProductStock = product.variants.reduce((sum, v) => sum + v.stock, 0);
   const inWishlist = wishlistIds.includes(product.id);
 
-  // Schema.org Product JSON-LD
+  // Schema.org Product + BreadcrumbList JSON-LD
+  const origin = typeof window !== 'undefined' ? window.location.origin : 'https://narin-atelier.ir';
+  const productUrl = `${origin}${getProductHref(product.slug)}`;
   const jsonLd = {
     '@context': 'https://schema.org',
     '@type': 'Product',
     name: product.titleFa,
     sku: selectedVariant?.sku || product.sku,
     description: product.description,
-    brand: { '@type': 'Brand', name: brand?.nameFa || 'نارین' },
+    category: category?.nameFa || 'لباس زیر زنانه',
+    image: product.images.map((img) => (img.startsWith('http') ? img : `${origin}${img}`)),
+    url: productUrl,
+    brand: { '@type': 'Brand', name: brand?.nameFa || SITE_BRAND_NAME },
     offers: {
       '@type': 'Offer',
+      url: productUrl,
       priceCurrency: 'IRR',
       price: effectivePrice * 10,
       availability: maxStock > 0 ? 'https://schema.org/InStock' : 'https://schema.org/OutOfStock',
@@ -169,6 +193,12 @@ export function ProductDetailPage({ slug }: { slug: string }) {
         }
       : {}),
   };
+
+  const breadcrumbJsonLd = buildBreadcrumbJsonLd([
+    { name: SITE_BRAND_NAME, path: '/' },
+    ...(category ? [{ name: category.nameFa, path: getCategoryHref(category.slug) }] : []),
+    { name: product.titleFa, path: getProductHref(product.slug) },
+  ]);
 
   const handleAddToCart = async () => {
     if (!selectedVariant || maxStock <= 0) {
@@ -204,27 +234,41 @@ export function ProductDetailPage({ slug }: { slug: string }) {
   };
 
   return (
-    <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 pb-24 lg:pb-12">
+    <main className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 py-6 sm:py-8 pb-24 lg:pb-12">
       <script
         type="application/ld+json"
         dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }}
       />
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{ __html: JSON.stringify(breadcrumbJsonLd) }}
+      />
 
       {/* Breadcrumbs */}
       <nav className="text-xs text-[#78716C] mb-6 flex flex-wrap items-center gap-1.5" aria-label="مسیر">
-        <button type="button" onClick={() => navigate({ view: 'home' })} className="hover:text-[#292524]">
-          خانه
-        </button>
+        <a
+          href="/"
+          onClick={(e) => {
+            e.preventDefault();
+            navigate({ view: 'home' });
+          }}
+          className="hover:text-[#292524]"
+        >
+          {SITE_BRAND_NAME}
+        </a>
         <span>/</span>
         {category && (
           <>
-            <button
-              type="button"
-              onClick={() => navigate({ view: 'catalog', categorySlug: category.slug })}
+            <a
+              href={getCategoryHref(category.slug)}
+              onClick={(e) => {
+                e.preventDefault();
+                navigate({ view: 'catalog', categorySlug: category.slug });
+              }}
               className="hover:text-[#292524]"
             >
               {category.nameFa}
-            </button>
+            </a>
             <span>/</span>
           </>
         )}
@@ -232,7 +276,7 @@ export function ProductDetailPage({ slug }: { slug: string }) {
       </nav>
 
       {/* Main Contiguous Product Split */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 items-start">
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 sm:gap-8 lg:gap-10 items-start">
         {/* Left/Right Gallery */}
         <div className="lg:col-span-6 space-y-3 lg:sticky lg:top-24">
           <div className="relative aspect-[4/3] bg-[#F3EDE3] border border-[#E8DFD2] rounded-2xl overflow-hidden group">
@@ -273,7 +317,7 @@ export function ProductDetailPage({ slug }: { slug: string }) {
         </div>
 
         {/* Contiguous Purchase Module */}
-        <div className="lg:col-span-6 bg-white border border-[#E8DFD2] rounded-2xl p-6 sm:p-8 space-y-6">
+        <div className="lg:col-span-6 bg-white border border-[#E8DFD2] rounded-2xl p-4 sm:p-6 lg:p-8 space-y-5 sm:space-y-6">
           <div className="space-y-2">
             <div className="flex flex-wrap items-center gap-2 text-xs text-[#78716C]">
               <span>{brand?.nameFa || 'نارین'}</span>
@@ -401,8 +445,8 @@ export function ProductDetailPage({ slug }: { slug: string }) {
           </div>
 
           {/* Quantity & Buy Controls */}
-          <div className="flex items-center gap-3 pt-2">
-            <div className="flex items-center border border-[#E8DFD2] rounded-lg bg-[#FAF7F2]">
+          <div className="flex flex-wrap sm:flex-nowrap items-center gap-2.5 sm:gap-3 pt-2">
+            <div className="flex items-center border border-[#E8DFD2] rounded-lg bg-[#FAF7F2] shrink-0">
               <button
                 type="button"
                 onClick={() => setQuantity((q) => Math.max(1, q - 1))}
@@ -428,9 +472,9 @@ export function ProductDetailPage({ slug }: { slug: string }) {
               type="button"
               disabled={maxStock <= 0}
               onClick={handleAddToCart}
-              className="flex-1 flex items-center justify-center gap-2 py-3 px-6 bg-[#292524] text-white text-sm font-medium rounded-lg hover:bg-[#44403C] disabled:opacity-40 transition-colors cursor-pointer"
+              className="flex-1 min-w-[150px] flex items-center justify-center gap-2 py-3 px-4 sm:px-6 bg-[#292524] text-white text-xs sm:text-sm font-medium rounded-lg hover:bg-[#44403C] disabled:opacity-40 transition-colors cursor-pointer whitespace-nowrap"
             >
-              <ShoppingBag className="w-4 h-4" />
+              <ShoppingBag className="w-4 h-4 shrink-0" />
               <span>{maxStock > 0 ? 'افزودن به سبد خرید' : 'اتمام موجودی'}</span>
             </button>
 
@@ -438,7 +482,7 @@ export function ProductDetailPage({ slug }: { slug: string }) {
               type="button"
               onClick={() => toggleWishlist(product.id)}
               aria-label="افزودن به علاقه‌مندی‌ها"
-              className="p-3 border border-[#E8DFD2] rounded-lg hover:border-[#C89B9B] transition-colors"
+              className="p-3 border border-[#E8DFD2] rounded-lg hover:border-[#C89B9B] transition-colors shrink-0"
             >
               <Heart className={`w-5 h-5 ${inWishlist ? 'fill-[#C89B9B] text-[#C89B9B]' : 'text-[#57534E]'}`} />
             </button>
@@ -505,8 +549,8 @@ export function ProductDetailPage({ slug }: { slug: string }) {
       />
 
       {/* Product Details, Size Guide & Reviews Tabs */}
-      <section className="mt-14 bg-white border border-[#E8DFD2] rounded-2xl p-6 sm:p-8">
-        <div className="flex flex-wrap items-center gap-2 border-b border-[#E8DFD2] pb-4 mb-6">
+      <section className="mt-10 sm:mt-14 bg-white border border-[#E8DFD2] rounded-2xl p-4 sm:p-6 lg:p-8">
+        <div className="flex items-center gap-2 border-b border-[#E8DFD2] pb-3.5 sm:pb-4 mb-6 overflow-x-auto">
           {(
             [
               ['details', 'مشخصات و مراقبت از پارچه'],
@@ -518,7 +562,7 @@ export function ProductDetailPage({ slug }: { slug: string }) {
               key={tabKey}
               type="button"
               onClick={() => setActiveTab(tabKey)}
-              className={`px-4 py-2 text-xs sm:text-sm font-medium rounded-lg transition-colors cursor-pointer ${
+              className={`px-3.5 sm:px-4 py-2 text-xs sm:text-sm font-medium rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                 activeTab === tabKey
                   ? 'bg-[#292524] text-white'
                   : 'text-[#57534E] hover:bg-[#FAF7F2]'
@@ -556,7 +600,7 @@ export function ProductDetailPage({ slug }: { slug: string }) {
             </p>
             {product.sizeGuide.length > 0 ? (
               <div className="overflow-x-auto">
-                <table className="w-full text-xs sm:text-sm text-right border-collapse">
+                <table className="w-full min-w-[440px] text-xs sm:text-sm text-right border-collapse">
                   <thead>
                     <tr className="border-b border-[#E8DFD2] text-[#78716C]">
                       <th className="py-3 px-4 font-medium">سایز</th>
@@ -685,9 +729,9 @@ export function ProductDetailPage({ slug }: { slug: string }) {
 
       {/* Related Products */}
       {related.length > 0 && (
-        <section className="mt-14 space-y-6">
-          <h2 className="text-xl font-bold text-[#292524]">محصولات مشابه</h2>
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
+        <section className="mt-10 sm:mt-14 space-y-5 sm:space-y-6">
+          <h2 className="text-lg sm:text-xl font-bold text-[#292524]">محصولات مشابه</h2>
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 sm:gap-6">
             {related.slice(0, 3).map((item) => (
               <ProductCard key={item.id} product={item} />
             ))}
@@ -695,16 +739,37 @@ export function ProductDetailPage({ slug }: { slug: string }) {
         </section>
       )}
 
+      {/* Mobile & Tablet Sticky Bottom Buy Bar */}
+      <div className="lg:hidden fixed inset-x-0 bottom-0 z-30 bg-white/95 backdrop-blur-md border-t border-[#E8DFD2] px-3 sm:px-6 py-2.5 flex items-center justify-between gap-3 shadow-[0_-4px_16px_rgba(41,37,36,0.06)]">
+        <div className="min-w-0">
+          <div className="text-[11px] text-[#78716C] truncate">
+            {selectedVariant ? `${selectedColor} · سایز ${selectedSize}` : product.titleFa}
+          </div>
+          <div className="text-sm font-bold text-[#292524] tabular-nums">
+            {formatToman(effectivePrice)}
+          </div>
+        </div>
+        <button
+          type="button"
+          disabled={maxStock <= 0}
+          onClick={handleAddToCart}
+          className="inline-flex items-center justify-center gap-1.5 px-4 sm:px-6 py-2.5 bg-[#292524] text-white text-xs sm:text-sm font-medium rounded-lg hover:bg-[#44403C] disabled:opacity-40 whitespace-nowrap shrink-0 cursor-pointer"
+        >
+          <ShoppingBag className="w-4 h-4 shrink-0" />
+          <span>{maxStock > 0 ? 'افزودن به سبد' : 'اتمام موجودی'}</span>
+        </button>
+      </div>
+
       {/* Image Zoom Lightbox */}
       {zoomOpen && (
         <div
-          className="fixed inset-0 z-50 bg-black/80 flex items-center justify-center p-4"
+          className="fixed inset-0 z-50 bg-black/80 flex items-center justify-center p-3 sm:p-4"
           onClick={() => setZoomOpen(false)}
         >
           <button
             type="button"
             onClick={() => setZoomOpen(false)}
-            className="absolute top-5 left-5 p-2 bg-white rounded-full text-[#292524]"
+            className="absolute top-4 left-4 p-2.5 bg-white rounded-full text-[#292524]"
             aria-label="بستن بزرگنمایی"
           >
             <X className="w-5 h-5" />
@@ -713,7 +778,7 @@ export function ProductDetailPage({ slug }: { slug: string }) {
             src={product.images[activeImageIdx] || product.images[0]}
             alt={product.titleFa}
             referrerPolicy="no-referrer"
-            className="max-h-[88vh] max-w-[92vw] object-contain rounded-xl"
+            className="max-h-[85dvh] max-w-[94vw] object-contain rounded-xl"
             onClick={(e) => e.stopPropagation()}
           />
         </div>
